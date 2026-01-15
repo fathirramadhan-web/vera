@@ -1,5 +1,5 @@
 use crate::{model::{NewReminder, Reminder}, Db, Result};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use rusqlite::params;
 
 pub fn add(db: &Db, input: NewReminder) -> Result<i64> {
