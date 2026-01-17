@@ -1,0 +1,182 @@
+//! Jembatan JSON in-process untuk Flutter/Dart via dart:ffi.
+//! Dart kirim UTF-8 JSON, terima UTF-8 JSON `{ok, data|error}`.
+
+use crate::{backup, fuel, insight, maintenance, model::*, reminder, vehicle, Db, Result};
+use serde::Serialize;
+use serde_json::{json, Value};
+
+#[derive(Debug, Serialize)]
+struct Reply {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+/// Handle opaque: pointer ke Db. Dipanggil sekali saat aplikasi start.
+pub fn open_handle(path: &str) -> Result<usize> {
+    let db = crate::open(path)?;
+    let boxed = Box::new(db);
+    Ok(Box::into_raw(boxed) as usize)
+}
+
+pub unsafe fn close_handle(handle: usize) {
+    if handle != 0 {
+        drop(Box::from_raw(handle as *mut Db));
+    }
+}
+
+unsafe fn db<'a>(handle: usize) -> &'a Db {
+    &*(handle as *const Db)
+}
+
+fn parse<T: serde::de::DeserializeOwned>(args: &str) -> Result<T> {
+    Ok(serde_json::from_str(args)?)
+}
+
+fn ok<T: Serialize>(value: T) -> String {
+    serde_json::to_string(&Reply {
+        ok: true, data: serde_json::to_value(value).ok(), error: None,
+    }).unwrap()
+}
+
+fn err(message: String) -> String {
+    serde_json::to_string(&Reply { ok: false, data: None, error: Some(message) }).unwrap()
+}
+
+/// Satu entry point: `call(handle, method, json_args) -> json`.
+pub fn call(handle: usize, method: &str, args: &str) -> String {
+    let result = (|| -> Result<String> {
+        let db = unsafe { db(handle) };
+        match method {
+            "vehicle.add" => {
+                let i: NewVehicle = parse(args)?;
+                Ok(ok(vehicle::add(db, i)?))
+            }
+            "vehicle.list" => Ok(ok(vehicle::list(db)?)),
+            "vehicle.rename" => {
+                #[derive(serde::Deserialize)]
+                struct A { id: i64, nickname: String }
+                let a: A = parse(args)?;
+                vehicle::rename(db, a.id, &a.nickname)?;
+                Ok(ok(json!({})))
+            }
+            "vehicle.remove" => {
+                #[derive(serde::Deserialize)]
+                struct A { id: i64 }
+                let a: A = parse(args)?;
+                vehicle::remove(db, a.id)?;
+                Ok(ok(json!({})))
+            }
+            "fuel.add" => {
+                let i: NewFuelLog = parse(args)?;
+                Ok(ok(fuel::log_fuel(db, i)?))
+            }
+            "odometer.add" => {
+                let i: NewOdometerLog = parse(args)?;
+                Ok(ok(fuel::log_odometer(db, i)?))
+            }
+            "maintenance.add" => {
+                let i: NewMaintenance = parse(args)?;
+                Ok(ok(maintenance::log_maintenance(db, i)?))
+            }
+            "expense.add" => {
+                let i: NewExpense = parse(args)?;
+                Ok(ok(maintenance::log_expense(db, i)?))
+            }
+            "tax.add" => {
+                let i: NewTaxPayment = parse(args)?;
+                Ok(ok(maintenance::log_tax(db, i)?))
+            }
+            "document.add" => {
+                let i: NewDocument = parse(args)?;
+                Ok(ok(maintenance::log_document(db, i)?))
+            }
+            "reminder.add" => {
+                let i: NewReminder = parse(args)?;
+                Ok(ok(reminder::add(db, i)?))
+            }
+            "reminder.list" => {
+                let rows = reminder::list(db)?;
+                let data: Vec<Value> = rows.into_iter().map(|(r, st, dl)| {
+                    json!({
+                        "reminder": r,
+                        "status": format!("{st:?}"),
+                        "days_left": dl,
+                    })
+                }).collect();
+                Ok(ok(data))
+            }
+            "insight.summary" => {
+                #[derive(serde::Deserialize)]
+                struct A { vehicle_id: i64, from: String, to: String }
+                let a: A = parse(args)?;
+                Ok(ok(insight::summary(db, a.vehicle_id, &a.from, &a.to)?))
+            }
+            "insight.efficiency" => {
+                #[derive(serde::Deserialize)]
+                struct A { vehicle_id: i64 }
+                let a: A = parse(args)?;
+                Ok(ok(insight::avg_km_per_liter(db, a.vehicle_id)?))
+            }
+            "backup.export" => {
+                let bytes = backup::export(db)?;
+                Ok(ok(base64_encode(&bytes)))
+            }
+            "backup.import" => {
+                #[derive(serde::Deserialize)]
+                struct A { base64: String }
+                let a: A = parse(args)?;
+                let bytes = base64_decode(&a.base64)?;
+                Ok(ok(backup::import(db, &bytes)?))
+            }
+            _ => Err(crate::Error::Invalid(format!("unknown method: {method}"))),
+        }
+    })();
+    result.unwrap_or_else(|e| err(e.to_string()))
+}
+
+// Base64 stdlib-less: cukup untuk FFI, tanpa dependency baru.
+fn base64_encode(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(T[((n >> 18) & 63) as usize] as char);
+        out.push(T[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { T[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn base64_decode(s: &str) -> Result<Vec<u8>> {
+    fn val(c: u8) -> Option<u8> {
+        match c {
+            b'A'..=b'Z' => Some(c - b'A'),
+            b'a'..=b'z' => Some(c - b'a' + 26),
+            b'0'..=b'9' => Some(c - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let b = s.as_bytes();
+    if b.len() % 4 != 0 { return Err(crate::Error::Invalid("base64 panjang salah".into())); }
+    let mut out = Vec::with_capacity(b.len() / 4 * 3);
+    for c in b.chunks(4) {
+        let a = val(c[0]).ok_or_else(|| crate::Error::Invalid("base64 invalid".into()))? as u32;
+        let d = val(c[1]).ok_or_else(|| crate::Error::Invalid("base64 invalid".into()))? as u32;
+        let e = if c[2] == b'=' { 0 } else { val(c[2]).ok_or_else(|| crate::Error::Invalid("base64 invalid".into()))? as u32 };
+        let f = if c[3] == b'=' { 0 } else { val(c[3]).ok_or_else(|| crate::Error::Invalid("base64 invalid".into()))? as u32 };
+        let n = (a << 18) | (d << 12) | (e << 6) | f;
+        out.push((n >> 16) as u8);
+        if c[2] != b'=' { out.push((n >> 8) as u8); }
+        if c[3] != b'=' { out.push(n as u8); }
+    }
+    Ok(out)
+}

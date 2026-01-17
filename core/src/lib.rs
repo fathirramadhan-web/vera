@@ -14,6 +14,7 @@ pub mod document;
 pub mod reminder;
 pub mod insight;
 pub mod backup;
+pub mod ffi;
 
 pub use schema::SCHEMA;
 
