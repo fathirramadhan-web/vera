@@ -1,0 +1,470 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'core_api.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const VeraApp());
+}
+
+class VeraApp extends StatelessWidget {
+  const VeraApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'VERA',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1B4FD8)),
+      scaffoldBackgroundColor: const Color(0xFFF5F5F7),
+      useMaterial3: true,
+      appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0, foregroundColor: Color(0xFF1C1C1E)),
+      cardTheme: CardThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)), elevation: 0, color: Colors.white),
+    ),
+    home: const HomeScreen(),
+  );
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  CoreApi? _api;
+  List<Map<String, dynamic>> _vehicles = [];
+  List<Map<String, dynamic>> _history = [];
+  List<Map<String, dynamic>> _reminders = [];
+  int _selected = 0;
+  int _tab = 0;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() { super.initState(); _init(); }
+
+  Future<void> _init() async {
+    try {
+      _api = CoreApi('${PlatformEnv.dataDir()}/vera.db');
+      await _refresh();
+    } catch (e) {
+      setState(() { _error = '$e'; _loading = false; });
+    }
+  }
+
+  Future<void> _refresh() async {
+    try {
+      _vehicles = _list(await _api!.data('vehicle.list'));
+      _history = _list(await _api!.data('history.list'));
+      _reminders = _list(await _api!.data('reminder.list'));
+      if (_selected >= _vehicles.length) _selected = 0;
+      setState(() { _loading = false; _error = null; });
+    } catch (e) {
+      setState(() { _error = '$e'; _loading = false; });
+    }
+  }
+
+  static List<Map<String, dynamic>> _list(dynamic raw) =>
+      (raw as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+
+  int? get _vehicleId => _vehicles.isEmpty ? null : (_vehicles[_selected]['id'] as num).toInt();
+  Map<String, dynamic>? get _current => _vehicles.isEmpty ? null : _vehicles[_selected];
+
+  Future<void> _openForm(String kind) async {
+    if (_current == null && kind != 'reminder') {
+      await _openVehicleForm();
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EntryForm(
+      kind: kind, vehicles: _vehicles, vehicleId: _vehicleId, onSaved: _refresh,
+    )));
+  }
+
+  Future<void> _openVehicleForm() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => VehicleForm(onSaved: _refresh)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('VERA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12, color: Color(0xFF1B4FD8))),
+        Text(_current == null ? 'Kendaraanmu, terawat.' : 'Halo, ${_name(_current!)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+      ]), actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.dark_mode_outlined))]),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => showModalBottomSheet(context: context, builder: (_) => AddSheet(onSelect: _openForm)),
+        child: const Icon(Icons.add, size: 32),
+      ),
+      bottomNavigationBar: NavigationBar(selectedIndex: _tab, onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Beranda'),
+          NavigationDestination(icon: Icon(Icons.history_outlined), label: 'Riwayat'),
+          NavigationDestination(icon: Icon(Icons.insights_outlined), label: 'Insight'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Pengaturan'),
+        ]),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('$_error', textAlign: TextAlign.center)))
+              : IndexedStack(index: _tab, children: [_home(), _historyPage(), _insight(), _settings()]),
+    );
+  }
+
+  Widget _home() {
+    if (_current == null) return _empty();
+    final reminders = _reminders.where((r) => (r['reminder']['vehicle_id'] as num).toInt() == _vehicleId).toList();
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
+      SizedBox(height: 48, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: _vehicles.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) => ChoiceChip(label: Text(_name(_vehicles[i])), selected: i == _selected, onSelected: (_) => setState(() => _selected = i)))),
+      const SizedBox(height: 16),
+      if (reminders.isNotEmpty) _reminderCard(reminders.first),
+      const SizedBox(height: 16),
+      Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('ODOMETER TERAKHIR', style: TextStyle(fontSize: 11, color: Colors.grey, letterSpacing: 1.2)),
+        const SizedBox(height: 4),
+        Text('${(_current!['current_odometer'] as num?)?.toInt() ?? (_current!['initial_odometer'] as num?)?.toInt() ?? 0} km',
+            style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold)),
+        Text('${_current!['brand']} ${_current!['model']}', style: const TextStyle(color: Colors.grey)),
+      ]))),
+      const SizedBox(height: 20),
+      const Text('Akses cepat', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      const SizedBox(height: 8),
+      GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 4,
+        children: _quick.map((q) => InkWell(onTap: () => _openForm(q.$1), borderRadius: BorderRadius.circular(12), child: Padding(padding: const EdgeInsets.all(6), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          CircleAvatar(radius: 24, backgroundColor: q.$3.withValues(alpha: .12), child: Icon(q.$2, color: q.$3, size: 26)),
+          const SizedBox(height: 6), Text(q.$4, style: const TextStyle(fontSize: 12)),
+        ])))).toList()),
+      const SizedBox(height: 16),
+      Card(child: InkWell(onTap: () => setState(() => _tab = 1), borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
+        const CircleAvatar(radius: 28, backgroundColor: Color(0xFFE8F0FE), child: Icon(Icons.smart_toy_outlined, size: 30, color: Color(0xFF1B4FD8))),
+        const SizedBox(width: 16), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Catatan terakhir', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4), Text(_history.isEmpty ? 'Belum ada catatan.' : '${_kindLabel(_history.first['kind'])} · ${_history.first['date']}',
+              style: const TextStyle(color: Colors.grey, fontSize: 13)),
+        ])), const Icon(Icons.chevron_right),
+      ])))),
+    ]);
+  }
+
+  Widget _empty() => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+    const Text('🚗', style: TextStyle(fontSize: 64)), const SizedBox(height: 16),
+    const Text('Mulai garasimu', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+    const Padding(padding: EdgeInsets.symmetric(horizontal: 40), child: Text('Tambah kendaraan pertama untuk mencatat perjalanan & biaya.', textAlign: TextAlign.center)),
+    const SizedBox(height: 24),
+    FilledButton.icon(onPressed: _openVehicleForm, icon: const Icon(Icons.add), label: const Text('Tambah kendaraan')),
+  ]));
+
+  Widget _reminderCard(Map<String, dynamic> row) {
+    final r = row['reminder'];
+    final days = (row['days_left'] as num?)?.toInt();
+    return Card(color: const Color(0xFFFFF4E5), child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+      const Icon(Icons.notifications_active_outlined, color: Color(0xFFD97706)), const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${r['title']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        Text(days == null ? 'Perlu diperiksa' : '$days hari lagi', style: const TextStyle(color: Color(0xFFB45309))),
+      ])),
+      TextButton(onPressed: () => setState(() => _tab = 1), child: const Text('Lihat')),
+    ])));
+  }
+
+  Widget _historyPage() {
+    final items = _vehicleId == null ? _history : _history.where((h) => (h['vehicle_id'] as num).toInt() == _vehicleId).toList();
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
+      const Text('Riwayat', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 4), const Text('Semua catatan kendaraanmu', style: TextStyle(color: Colors.grey)),
+      const SizedBox(height: 20),
+      if (items.isEmpty) const Padding(padding: EdgeInsets.only(top: 80), child: Center(child: Text('Belum ada riwayat.\nTekan + untuk mencatat.', textAlign: TextAlign.center)))
+      else ...items.map((h) => Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+        leading: CircleAvatar(backgroundColor: _kindColor(h['kind']), child: Icon(_kindIcon(h['kind']), color: Colors.white)),
+        title: Text(h['title'] ?? _kindLabel(h['kind'])),
+        subtitle: Text('${h['date']} · ${_kindLabel(h['kind'])}'),
+        trailing: (h['amount'] as num?) != null ? Text(_money(h['amount']), style: const TextStyle(fontWeight: FontWeight.bold)) : null,
+      ))),
+    ]);
+  }
+
+  Widget _insight() {
+    if (_vehicleId == null) return const Center(child: Text('Tambah kendaraan untuk melihat insight.'));
+    final now = DateTime.now();
+    final from = DateTime(now.year, now.month, 1).toIso8601String().substring(0, 10);
+    final to = now.toIso8601String().substring(0, 10);
+    return FutureBuilder(future: _api!.data('insight.summary', {'vehicle_id': _vehicleId, 'from': from, 'to': to}),
+      builder: (context, snap) {
+        if (snap.hasError) return Center(child: Text('${snap.error}'));
+        final d = snap.data as Map<String, dynamic>? ?? {};
+        return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
+          const Text('Insight', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+          const Text('Ringkasan biaya dan penggunaan', style: TextStyle(color: Colors.grey)), const SizedBox(height: 20),
+          _stat('Total biaya bulan ini', _money(d['total_cost']), Icons.payments_outlined),
+          _stat('Jarak', '${(d['distance_km'] as num?)?.toInt() ?? 0} km', Icons.route_outlined),
+          _stat('Efisiensi', d['avg_km_per_liter'] == null ? '—' : '${(d['avg_km_per_liter'] as num).toStringAsFixed(1)} km/L', Icons.local_gas_station_outlined),
+          _stat('Biaya per km', d['cost_per_km'] == null ? '—' : _money(d['cost_per_km']), Icons.savings_outlined),
+        ]);
+      });
+  }
+
+  Widget _stat(String label, String value, IconData icon) => Card(margin: const EdgeInsets.only(bottom: 8),
+    child: ListTile(leading: Icon(icon, color: const Color(0xFF1B4FD8)), title: Text(label, style: const TextStyle(color: Colors.grey)),
+      trailing: Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18))));
+
+  Widget _settings() => ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
+    const Text('Pengaturan', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)), const SizedBox(height: 20),
+    Card(child: Column(children: [
+      ListTile(leading: const Icon(Icons.directions_car_outlined), title: const Text('Kendaraan'), trailing: const Icon(Icons.chevron_right), onTap: _openVehicleForm),
+      ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: () => _openForm('reminder')),
+      ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'), trailing: const Icon(Icons.chevron_right), onTap: _backup),
+      const ListTile(leading: Icon(Icons.info_outline), title: Text('VERA 0.1.0'), subtitle: Text('Vehicle Expense Reminder Assistant · offline-first')),
+    ])),
+  ]);
+
+  Future<void> _backup() async {
+    try {
+      final b64 = await _api!.data('backup.export') as String;
+      final dir = PlatformEnv.dataDir();
+      final path = '$dir/vera-backup-${DateTime.now().toIso8601String().substring(0, 10)}.zip';
+      await File(path).writeAsBytes(base64Decode(b64));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cadangan tersimpan di $path')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  @override
+  void dispose() { _api?.dispose(); super.dispose(); }
+}
+
+const _quick = [
+  ('garage', Icons.directions_car_filled_outlined, Color(0xFF2563EB), 'Garasi'),
+  ('maintenance', Icons.build_outlined, Color(0xFF7C3AED), 'Rawat'),
+  ('reminder', Icons.notifications_none_outlined, Color(0xFFD97706), 'Ingat'),
+  ('fuel', Icons.local_gas_station_outlined, Color(0xFF16A34A), 'BBM'),
+  ('odometer', Icons.speed_outlined, Color(0xFF0891B2), 'Odom.'),
+  ('tax', Icons.receipt_long_outlined, Color(0xFFDC2626), 'Pajak'),
+  ('expense', Icons.account_balance_wallet_outlined, Color(0xFFDB2777), 'Biaya'),
+  ('document', Icons.folder_outlined, Color(0xFF4B5563), 'Dok.'),
+];
+
+String _name(Map<String, dynamic> v) => (v['nickname']?.isNotEmpty ?? false) ? v['nickname'] : '${v['model'] ?? ''}';
+String _money(dynamic n) => 'Rp${((n as num?)?.toInt() ?? 0).toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}';
+String _kindLabel(dynamic k) => const {'fuel': 'Isi BBM', 'odometer': 'Odometer', 'maintenance': 'Perawatan', 'expense': 'Pengeluaran', 'tax': 'Pajak', 'document': 'Dokumen', 'reminder': 'Pengingat'}[k] ?? '$k';
+Color _kindColor(dynamic k) => const {'fuel': Color(0xFF16A34A), 'odometer': Color(0xFF0891B2), 'maintenance': Color(0xFF7C3AED), 'expense': Color(0xFFDB2777), 'tax': Color(0xFFDC2626), 'document': Color(0xFF4B5563)}[k] ?? Colors.blueGrey;
+IconData _kindIcon(dynamic k) => const {'fuel': Icons.local_gas_station, 'odometer': Icons.speed, 'maintenance': Icons.build, 'expense': Icons.payments, 'tax': Icons.receipt_long, 'document': Icons.folder}[k] ?? Icons.history;
+
+class PlatformEnv {
+  static String dataDir() {
+    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
+    return '$home/.vera';
+  }
+}
+
+class AddSheet extends StatelessWidget {
+  final Future<void> Function(String) onSelect;
+  const AddSheet({super.key, required this.onSelect});
+  @override
+  Widget build(BuildContext context) => SafeArea(child: Padding(padding: const EdgeInsets.all(16), child: Wrap(children: [
+    const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Catat apa?', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
+    ..._quick.map((q) => ListTile(leading: CircleAvatar(backgroundColor: q.$3.withValues(alpha: .12), child: Icon(q.$2, color: q.$3)),
+      title: Text('Tambah ${q.$4.toLowerCase()}'), onTap: () { Navigator.of(context).pop(); onSelect(q.$1); })),
+  ])));
+}
+
+class VehicleForm extends StatefulWidget {
+  final VoidCallback onSaved;
+  const VehicleForm({super.key, required this.onSaved});
+  @override
+  State<VehicleForm> createState() => _VehicleFormState();
+}
+
+class _VehicleFormState extends State<VehicleForm> {
+  final _formKey = GlobalKey<FormState>();
+  String _type = 'car';
+  final _brand = TextEditingController();
+  final _model = TextEditingController();
+  final _year = TextEditingController();
+  final _plate = TextEditingController();
+  final _nickname = TextEditingController();
+  final _odo = TextEditingController(text: '0');
+  String? _error;
+
+  @override
+  void dispose() { _brand.dispose(); _model.dispose(); _year.dispose(); _plate.dispose(); _nickname.dispose(); _odo.dispose(); super.dispose(); }
+
+  Widget _field(TextEditingController c, String label, {TextInputType? keyboard, String? Function(String?)? validator}) =>
+      TextFormField(controller: c, decoration: _deco(label), keyboardType: keyboard, validator: validator);
+
+  InputDecoration _deco(String label) => InputDecoration(labelText: label, filled: true, fillColor: Colors.white,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none));
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    final api = CoreApi('${PlatformEnv.dataDir()}/vera.db');
+    try {
+      await api.data('vehicle.add', {
+        'vehicle_type': _type, 'brand': _brand.text.trim(), 'model': _model.text.trim(),
+        'year': int.tryParse(_year.text.trim()), 'plate': _plate.text.trim().isEmpty ? null : _plate.text.trim(),
+        'nickname': _nickname.text.trim().isEmpty ? null : _nickname.text.trim(),
+        'initial_odometer': double.tryParse(_odo.text.trim()) ?? 0.0,
+      });
+      api.dispose();
+      widget.onSaved();
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      setState(() => _error = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Tambah kendaraan')),
+    body: Form(key: _formKey, child: ListView(padding: const EdgeInsets.all(20), children: [
+      SegmentedButton<String>(segments: const [ButtonSegment(value: 'car', label: Text('Mobil')), ButtonSegment(value: 'motorcycle', label: Text('Motor'))],
+        selected: {_type}, onSelectionChanged: (s) => setState(() => _type = s.first)),
+      const SizedBox(height: 16),
+      _field(_brand, 'Merek', validator: (v) => v?.isEmpty == true ? 'Wajib' : null),
+      _field(_model, 'Model', validator: (v) => v?.isEmpty == true ? 'Wajib' : null),
+      _field(_nickname, 'Panggilan (mis. Avanza Bapak)'),
+      _field(_year, 'Tahun', keyboard: TextInputType.number),
+      _field(_plate, 'Nomor polisi'),
+      _field(_odo, 'Odometer awal (km)', keyboard: TextInputType.number, validator: (v) => double.tryParse(v ?? '') == null ? 'Angka' : null),
+      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Colors.red))),
+      const SizedBox(height: 24),
+      FilledButton(onPressed: _save, child: const Text('Simpan kendaraan')),
+    ])));
+}
+
+class EntryForm extends StatefulWidget {
+  final String kind;
+  final List<Map<String, dynamic>> vehicles;
+  final int? vehicleId;
+  final VoidCallback onSaved;
+  const EntryForm({super.key, required this.kind, required this.vehicles, required this.vehicleId, required this.onSaved});
+  @override
+  State<EntryForm> createState() => _EntryFormState();
+}
+
+class _EntryFormState extends State<EntryForm> {
+  final _formKey = GlobalKey<FormState>();
+  late int? _vehicle = widget.vehicleId;
+  final _date = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+  final _amount = TextEditingController();
+  final _odo = TextEditingController();
+  final _liters = TextEditingController();
+  final _title = TextEditingController();
+  final _notes = TextEditingController();
+  String? _category;
+  String? _error;
+
+  static const _expenseCats = ['accessories', 'car_wash', 'insurance', 'other', 'parking', 'toll'];
+  static const _taxTypes = ['tahunan', '5-tahunan', 'lainnya'];
+  static const _docTypes = ['stnk', 'bpkb', 'insurance', 'purchase_document', 'service_invoice', 'warranty', 'other'];
+
+  @override
+  void dispose() { _date.dispose(); _amount.dispose(); _odo.dispose(); _liters.dispose(); _title.dispose(); _notes.dispose(); super.dispose(); }
+
+  String get _kind => widget.kind;
+  String get _method => const {
+    'fuel': 'fuel.add', 'odometer': 'odometer.add', 'maintenance': 'maintenance.add',
+    'expense': 'expense.add', 'tax': 'tax.add', 'document': 'document.add', 'reminder': 'reminder.add',
+  }[_kind]!;
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate() || _vehicle == null) { setState(() => _error ??= 'Kendaraan wajib dipilih'); return; }
+    final api = CoreApi('${PlatformEnv.dataDir()}/vera.db');
+    final fields = <String, dynamic>{'vehicle_id': _vehicle, 'date': _date.text};
+    switch (_kind) {
+      case 'fuel':
+        fields.addAll({'odometer': double.parse(_odo.text), 'liters': double.parse(_liters.text), 'total_cost': double.parse(_amount.text), 'notes': _notes.text.isEmpty ? null : _notes.text});
+      case 'odometer':
+        fields.addAll({'odometer': double.parse(_odo.text), 'notes': _notes.text.isEmpty ? null : _notes.text});
+      case 'maintenance':
+        fields.addAll({'odometer': double.parse(_odo.text), 'title': _title.text.isEmpty ? 'Servis' : _title.text, 'total_cost': double.parse(_amount.text), 'notes': _notes.text.isEmpty ? null : _notes.text});
+      case 'expense':
+        fields.addAll({'category': _category ?? 'other', 'title': _title.text.isEmpty ? 'Pengeluaran' : _title.text, 'amount': double.parse(_amount.text), 'notes': _notes.text.isEmpty ? null : _notes.text});
+      case 'tax':
+        fields.addAll({'type': _category ?? 'tahunan', 'amount': double.parse(_amount.text), 'due_date': _date.text, 'notes': _notes.text.isEmpty ? null : _notes.text});
+      case 'document':
+        fields.addAll({'type': _category ?? 'stnk', 'title': _title.text.isEmpty ? 'Dokumen' : _title.text, 'issue_date': _date.text, 'expiry_date': _date.text, 'notes': _notes.text.isEmpty ? null : _notes.text});
+      case 'reminder':
+        fields.addAll({'type': 'maintenance', 'title': _title.text.isEmpty ? 'Pengingat' : _title.text, 'due_date': _date.text, 'source_id': null});
+    }
+    try {
+      await api.data(_method, fields);
+      api.dispose();
+      widget.onSaved();
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      setState(() => _error = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(_titleText)),
+    body: Form(key: _formKey, child: ListView(padding: const EdgeInsets.all(20), children: [
+      DropdownButtonFormField<int>(value: _vehicle, hint: const Text('Pilih kendaraan'), items: widget.vehicles
+        .map((v) => DropdownMenuItem(value: (v['id'] as num).toInt(), child: Text('${v['brand']} ${v['model']}'))).toList(),
+        onChanged: (v) => setState(() => _vehicle = v)),
+      const SizedBox(height: 16),
+      _dateField('Tanggal', _date),
+      const SizedBox(height: 16),
+      ..._kindFields(),
+      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Colors.red))),
+      const SizedBox(height: 24),
+      FilledButton(onPressed: _save, child: Text(_saveText)),
+    ])));
+
+  String get _titleText => 'Tambah ${_kindLabel(_kind).toLowerCase()}';
+  String get _saveText => 'Simpan ${_kindLabel(_kind).toLowerCase()}';
+
+  List<Widget> _kindFields() {
+    final money = _kind != 'odometer' && _kind != 'reminder' && _kind != 'document';
+    final fields = <Widget>[
+      _field(_title, _kind == 'maintenance' ? 'Judul servis' : _kind == 'expense' ? 'Keterangan' : _kind == 'reminder' ? 'Judul pengingat' : _kind == 'document' ? 'Judul dokumen' : 'Catatan singkat'),
+      const SizedBox(height: 16),
+    ];
+    if (money) {
+      fields.add(_field(_amount, _kind == 'fuel' ? 'Total biaya' : _kind == 'tax' ? 'Nominal pajak' : 'Nominal', keyboard: TextInputType.number, validator: _numValidator));
+      fields.add(const SizedBox(height: 16));
+    }
+    if (_kind == 'fuel') {
+      fields.add(_field(_liters, 'Liter', keyboard: TextInputType.number, validator: _numValidator));
+      fields.add(const SizedBox(height: 16));
+    }
+    if (_kind == 'fuel' || _kind == 'odometer' || _kind == 'maintenance') {
+      fields.add(_field(_odo, 'Odometer (km)', keyboard: TextInputType.number, validator: _numValidator));
+      fields.add(const SizedBox(height: 16));
+    }
+    if (_kind == 'expense') fields.addAll([_dropdown(_expenseCats, 'Kategori'), const SizedBox(height: 16)]);
+    if (_kind == 'tax') fields.addAll([_dropdown(_taxTypes, 'Jenis pajak'), const SizedBox(height: 16)]);
+    if (_kind == 'document') fields.addAll([_dropdown(_docTypes, 'Jenis dokumen'), const SizedBox(height: 16)]);
+    if (_kind != 'tax' && _kind != 'document' && _kind != 'reminder') {
+      fields.add(_field(_notes, 'Catatan'));
+      fields.add(const SizedBox(height: 16));
+    }
+    return fields;
+  }
+
+  Widget _dropdown(List<String> items, String label) => DropdownButtonFormField<String>(
+    value: _category, decoration: _deco(label), hint: Text(label), items: items.map((c) => DropdownMenuItem(value: c, child: Text(c.replaceAll('_', ' ')))).toList(),
+    onChanged: (v) => setState(() => _category = v),
+  );
+
+  static String? _numValidator(String? v) => double.tryParse(v ?? '') == null ? 'Masukkan angka' : null;
+
+  Widget _field(TextEditingController c, String label, {TextInputType? keyboard, String? Function(String?)? validator}) =>
+      TextFormField(controller: c, decoration: _deco(label), keyboardType: keyboard, validator: validator);
+
+  InputDecoration _deco(String label, {IconData? suffix}) => InputDecoration(
+    labelText: label, filled: true, fillColor: Colors.white,
+    suffixIcon: suffix == null ? null : Icon(suffix),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+  );
+
+  Widget _dateField(String label, TextEditingController c) => TextFormField(
+    controller: c, readOnly: true, decoration: _deco(label, suffix: Icons.calendar_today),
+    onTap: () async {
+      final d = await showDatePicker(context: context, initialDate: DateTime.parse(c.text), firstDate: DateTime(2000), lastDate: DateTime(2100));
+      if (d != null) c.text = d.toIso8601String().substring(0, 10);
+    },
+  );
+}

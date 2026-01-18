@@ -55,6 +55,12 @@ pub fn call(handle: usize, method: &str, args: &str) -> String {
                 Ok(ok(vehicle::add(db, i)?))
             }
             "vehicle.list" => Ok(ok(vehicle::list(db)?)),
+            "history.list" => {
+                #[derive(serde::Deserialize)]
+                struct A { vehicle_id: Option<i64>, limit: Option<i64> }
+                let a: A = if args.trim().is_empty() { A { vehicle_id: None, limit: None } } else { parse(args)? };
+                Ok(ok(history(db, a.vehicle_id, a.limit.unwrap_or(100).clamp(1, 1000))?))
+            }
             "vehicle.rename" => {
                 #[derive(serde::Deserialize)]
                 struct A { id: i64, nickname: String }
@@ -135,6 +141,35 @@ pub fn call(handle: usize, method: &str, args: &str) -> String {
         }
     })();
     result.unwrap_or_else(|e| err(e.to_string()))
+}
+
+/// Timeline lintasan: BBM, odometer, servis, biaya, pajak, dokumen.
+/// Satu query UNION ALL diurutkan tanggal terbaru.
+fn history(db: &Db, vehicle_id: Option<i64>, limit: i64) -> Result<Vec<Value>> {
+    let conn = db.lock().unwrap();
+    let mut stmt = conn.prepare(
+        "SELECT * FROM (
+           SELECT id,'fuel' AS kind,date,vehicle_id,total_cost AS amount,odometer,CAST(NULL AS TEXT) AS title FROM fuel_logs
+           UNION ALL SELECT id,'odometer',date,vehicle_id,CAST(NULL AS REAL),odometer,CAST(NULL AS TEXT) FROM odometer_logs
+           UNION ALL SELECT id,'maintenance',date,vehicle_id,total_cost,odometer,title FROM maintenances
+           UNION ALL SELECT id,'expense',date,vehicle_id,amount,CAST(NULL AS REAL),title FROM expenses
+           UNION ALL SELECT id,'tax',due_date AS date,vehicle_id,amount,CAST(NULL AS REAL),type FROM tax_payments
+           UNION ALL SELECT id,'document',COALESCE(issue_date,expiry_date,created_at) AS date,vehicle_id,CAST(NULL AS REAL),CAST(NULL AS REAL),title FROM documents
+         ) h WHERE (?1 IS NULL OR vehicle_id=?1)
+         ORDER BY date DESC, id DESC LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![vehicle_id, limit], |r| {
+        Ok(json!({
+            "id": r.get::<_, i64>(0)?,
+            "kind": r.get::<_, String>(1)?,
+            "date": r.get::<_, String>(2)?,
+            "vehicle_id": r.get::<_, i64>(3)?,
+            "amount": r.get::<_, Option<f64>>(4)?,
+            "odometer": r.get::<_, Option<f64>>(5)?,
+            "title": r.get::<_, Option<String>>(6)?,
+        }))
+    })?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
 }
 
 // Base64 stdlib-less: cukup untuk FFI, tanpa dependency baru.

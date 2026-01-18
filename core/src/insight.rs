@@ -58,7 +58,7 @@ pub fn summary(db: &Db, vehicle_id: i64, from: &str, to: &str) -> Result<Insight
     Ok(Insight {
         vehicle_id, from: from.into(), to: to.into(), distance_km: distance,
         total_liters: liters, total_cost,
-        avg_km_per_liter: if liters > 0.0 { Some(distance / liters) } else { None },
+        avg_km_per_liter: if distance > 0.0 && liters > 0.0 { Some(distance / liters) } else { None },
         cost_per_km: if distance > 0.0 { Some(total_cost / distance) } else { None },
     })
 }
