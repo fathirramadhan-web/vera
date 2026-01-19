@@ -1,6 +1,4 @@
-import 'dart:ffi';
 import 'dart:io';
-import 'package:ffi/ffi.dart';
 import 'package:vera/core_api.dart';
 
 /// Probe end-to-end FFI Dart → C ABI → Rust → SQLite.

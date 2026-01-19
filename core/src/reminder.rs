@@ -20,6 +20,13 @@ pub fn complete(db: &Db, id: i64) -> Result<()> {
     Ok(())
 }
 
+pub fn reopen(db: &Db, id: i64) -> Result<()> {
+    let conn = db.lock().unwrap();
+    conn.execute("UPDATE reminders SET completed_at=NULL, updated_at=?2 WHERE id=?1",
+        params![id, crate::now()])?;
+    Ok(())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status { Done, Overdue, Soon, Upcoming }
 

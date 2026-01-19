@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'core_api.dart';
+import 'notifier.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +34,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   CoreApi? _api;
+  final _notifier = ReminderNotifier();
   List<Map<String, dynamic>> _vehicles = [];
   List<Map<String, dynamic>> _history = [];
   List<Map<String, dynamic>> _reminders = [];
@@ -47,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _init() async {
     try {
       _api = CoreApi('${PlatformEnv.dataDir()}/vera.db');
+      await _notifier.init();
       await _refresh();
     } catch (e) {
       setState(() { _error = '$e'; _loading = false; });
@@ -58,10 +61,34 @@ class _HomeScreenState extends State<HomeScreen> {
       _vehicles = _list(await _api!.data('vehicle.list'));
       _history = _list(await _api!.data('history.list'));
       _reminders = _list(await _api!.data('reminder.list'));
+      await _syncNotifications();
       if (_selected >= _vehicles.length) _selected = 0;
       setState(() { _loading = false; _error = null; });
     } catch (e) {
       setState(() { _error = '$e'; _loading = false; });
+    }
+  }
+
+  /// Jadwalkan ulang pengingat yang belum selesai; batalkan yang selesai.
+  Future<void> _syncNotifications() async {
+    await _notifier.cancelAll();
+    for (final row in _reminders) {
+      final r = row['reminder'] as Map<String, dynamic>;
+      final id = (r['id'] as num).toInt();
+      if (r['completed_at'] != null) continue;
+      await _notifier.scheduleDaily(id, 'VERA: ${r['title']}', 'Cek catatan kendaraanmu di VERA.');
+    }
+  }
+
+  Future<void> _toggleReminder(Map<String, dynamic> row) async {
+    final r = row['reminder'] as Map<String, dynamic>;
+    final id = (r['id'] as num).toInt();
+    final done = r['completed_at'] != null;
+    try {
+      await _api!.data(done ? 'reminder.reopen' : 'reminder.complete', {'id': id});
+      await _refresh();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
@@ -165,8 +192,15 @@ class _HomeScreenState extends State<HomeScreen> {
         Text('${r['title']}', style: const TextStyle(fontWeight: FontWeight.bold)),
         Text(days == null ? 'Perlu diperiksa' : '$days hari lagi', style: const TextStyle(color: Color(0xFFB45309))),
       ])),
-      TextButton(onPressed: () => setState(() => _tab = 1), child: const Text('Lihat')),
+      TextButton(onPressed: _openReminders, child: const Text('Lihat')),
     ])));
+  }
+
+  Future<void> _openReminders() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReminderPage(
+      reminders: _reminders, vehicles: _vehicles, onToggle: _toggleReminder,
+      onAdd: () => _openForm('reminder'),
+    )));
   }
 
   Widget _historyPage() {
@@ -213,7 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
     const Text('Pengaturan', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)), const SizedBox(height: 20),
     Card(child: Column(children: [
       ListTile(leading: const Icon(Icons.directions_car_outlined), title: const Text('Kendaraan'), trailing: const Icon(Icons.chevron_right), onTap: _openVehicleForm),
-      ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: () => _openForm('reminder')),
+      ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
       ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'), trailing: const Icon(Icons.chevron_right), onTap: _backup),
       const ListTile(leading: Icon(Icons.info_outline), title: Text('VERA 0.1.0'), subtitle: Text('Vehicle Expense Reminder Assistant · offline-first')),
     ])),
@@ -251,6 +285,64 @@ String _money(dynamic n) => 'Rp${((n as num?)?.toInt() ?? 0).toString().replaceA
 String _kindLabel(dynamic k) => const {'fuel': 'Isi BBM', 'odometer': 'Odometer', 'maintenance': 'Perawatan', 'expense': 'Pengeluaran', 'tax': 'Pajak', 'document': 'Dokumen', 'reminder': 'Pengingat'}[k] ?? '$k';
 Color _kindColor(dynamic k) => const {'fuel': Color(0xFF16A34A), 'odometer': Color(0xFF0891B2), 'maintenance': Color(0xFF7C3AED), 'expense': Color(0xFFDB2777), 'tax': Color(0xFFDC2626), 'document': Color(0xFF4B5563)}[k] ?? Colors.blueGrey;
 IconData _kindIcon(dynamic k) => const {'fuel': Icons.local_gas_station, 'odometer': Icons.speed, 'maintenance': Icons.build, 'expense': Icons.payments, 'tax': Icons.receipt_long, 'document': Icons.folder}[k] ?? Icons.history;
+
+class ReminderPage extends StatefulWidget {
+  final List<Map<String, dynamic>> reminders;
+  final List<Map<String, dynamic>> vehicles;
+  final Future<void> Function(Map<String, dynamic>) onToggle;
+  final VoidCallback onAdd;
+  const ReminderPage({super.key, required this.reminders, required this.vehicles, required this.onToggle, required this.onAdd});
+
+  @override
+  State<ReminderPage> createState() => _ReminderPageState();
+}
+
+class _ReminderPageState extends State<ReminderPage> {
+  String _filter = 'all';
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = widget.reminders.where((r) => r['reminder']['completed_at'] == null).toList();
+    final done = widget.reminders.where((r) => r['reminder']['completed_at'] != null).toList();
+    final items = _filter == 'all' ? [...pending, ...done] : _filter == 'pending' ? pending : done;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pengingat', style: TextStyle(fontWeight: FontWeight.bold))),
+      floatingActionButton: FloatingActionButton(onPressed: widget.onAdd, child: const Icon(Icons.add)),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
+        const Text('Ada yang perlu ditindak?', style: TextStyle(fontSize: 16, color: Colors.grey)), const SizedBox(height: 16),
+        SegmentedButton<String>(segments: [
+          ButtonSegment(value: 'all', label: Text('Semua ${widget.reminders.length}')),
+          ButtonSegment(value: 'pending', label: Text('Perlu ${pending.length}')),
+          ButtonSegment(value: 'done', label: Text('Selesai ${done.length}')),
+        ], selected: {_filter}, onSelectionChanged: (s) => setState(() => _filter = s.first)),
+        const SizedBox(height: 20),
+        if (items.isEmpty) const Padding(padding: EdgeInsets.only(top: 80), child: Center(child: Text('Belum ada pengingat.')))
+        else ...items.map(_tile),
+      ]),
+    );
+  }
+
+  Widget _tile(Map<String, dynamic> row) {
+    final r = row['reminder'] as Map<String, dynamic>;
+    final isDone = r['completed_at'] != null;
+    final vehicle = widget.vehicles.where((v) => v['id'] == r['vehicle_id']).firstOrNull;
+    final days = row['days_left'] as num?;
+    final label = vehicle == null ? '' : '${vehicle['brand']} ${vehicle['model']}';
+    final due = isDone ? 'Selesai' : (days == null ? 'Perlu diperiksa' : '$days hari lagi');
+    return Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+      leading: CircleAvatar(backgroundColor: isDone ? const Color(0xFFDCFCE7) : const Color(0xFFFFEDD5),
+        child: Icon(isDone ? Icons.check_circle : Icons.notifications_active, color: isDone ? const Color(0xFF16A34A) : const Color(0xFFD97706))),
+      title: Text(r['title'] as String),
+      subtitle: Text('${_kindLabel(r['kind'])} · $due${label.isEmpty ? '' : '\n$label'}'),
+      trailing: IconButton(
+        tooltip: isDone ? 'Buka lagi' : 'Tandai selesai',
+        icon: Icon(isDone ? Icons.replay : Icons.check_circle_outline),
+        onPressed: () => widget.onToggle(row),
+      ),
+      isThreeLine: label.isNotEmpty,
+    ));
+  }
+}
 
 class PlatformEnv {
   static String dataDir() {
@@ -386,7 +478,15 @@ class _EntryFormState extends State<EntryForm> {
       case 'document':
         fields.addAll({'type': _category ?? 'stnk', 'title': _title.text.isEmpty ? 'Dokumen' : _title.text, 'issue_date': _date.text, 'expiry_date': _date.text, 'notes': _notes.text.isEmpty ? null : _notes.text});
       case 'reminder':
-        fields.addAll({'type': 'maintenance', 'title': _title.text.isEmpty ? 'Pengingat' : _title.text, 'due_date': _date.text, 'source_id': null});
+        fields.remove('date');
+        fields.addAll({
+          'kind': _category ?? 'maintenance',
+          'title': _title.text.isEmpty ? 'Pengingat' : _title.text,
+          'due_date': '${_date.text}T00:00:00Z',
+          'due_odometer': null,
+          'target_km': null,
+          'lead_days': 7,
+        });
     }
     try {
       await api.data(_method, fields);
@@ -419,7 +519,8 @@ class _EntryFormState extends State<EntryForm> {
   List<Widget> _kindFields() {
     final money = _kind != 'odometer' && _kind != 'reminder' && _kind != 'document';
     final fields = <Widget>[
-      _field(_title, _kind == 'maintenance' ? 'Judul servis' : _kind == 'expense' ? 'Keterangan' : _kind == 'reminder' ? 'Judul pengingat' : _kind == 'document' ? 'Judul dokumen' : 'Catatan singkat'),
+      _field(_title, _kind == 'maintenance' ? 'Judul servis' : _kind == 'expense' ? 'Keterangan' : _kind == 'reminder' ? 'Judul pengingat' : _kind == 'document' ? 'Judul dokumen' : 'Catatan singkat',
+        validator: (_kind == 'reminder' || _kind == 'document') ? (v) => v?.trim().isEmpty == true ? 'Wajib diisi' : null : null),
       const SizedBox(height: 16),
     ];
     if (money) {
@@ -437,6 +538,7 @@ class _EntryFormState extends State<EntryForm> {
     if (_kind == 'expense') fields.addAll([_dropdown(_expenseCats, 'Kategori'), const SizedBox(height: 16)]);
     if (_kind == 'tax') fields.addAll([_dropdown(_taxTypes, 'Jenis pajak'), const SizedBox(height: 16)]);
     if (_kind == 'document') fields.addAll([_dropdown(_docTypes, 'Jenis dokumen'), const SizedBox(height: 16)]);
+    if (_kind == 'reminder') fields.addAll([_dropdown(const ['maintenance', 'tax', 'document'], 'Jenis pengingat'), const SizedBox(height: 16)]);
     if (_kind != 'tax' && _kind != 'document' && _kind != 'reminder') {
       fields.add(_field(_notes, 'Catatan'));
       fields.add(const SizedBox(height: 16));

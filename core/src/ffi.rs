@@ -103,6 +103,20 @@ pub fn call(handle: usize, method: &str, args: &str) -> String {
                 let i: NewReminder = parse(args)?;
                 Ok(ok(reminder::add(db, i)?))
             }
+            "reminder.complete" => {
+                #[derive(serde::Deserialize)]
+                struct A { id: i64 }
+                let a: A = parse(args)?;
+                reminder::complete(db, a.id)?;
+                Ok(ok(json!({})))
+            }
+            "reminder.reopen" => {
+                #[derive(serde::Deserialize)]
+                struct A { id: i64 }
+                let a: A = parse(args)?;
+                reminder::reopen(db, a.id)?;
+                Ok(ok(json!({})))
+            }
             "reminder.list" => {
                 let rows = reminder::list(db)?;
                 let data: Vec<Value> = rows.into_iter().map(|(r, st, dl)| {
