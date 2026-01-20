@@ -248,7 +248,8 @@ class _HomeScreenState extends State<HomeScreen> {
     Card(child: Column(children: [
       ListTile(leading: const Icon(Icons.directions_car_outlined), title: const Text('Kendaraan'), trailing: const Icon(Icons.chevron_right), onTap: _openVehicleForm),
       ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
-      ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'), trailing: const Icon(Icons.chevron_right), onTap: _backup),
+      ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'), subtitle: const Text('Unduh ZIP berisi semua catatan'), trailing: const Icon(Icons.chevron_right), onTap: _backup),
+      ListTile(leading: const Icon(Icons.restore_outlined), title: const Text('Pulihkan data'), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
       const ListTile(leading: Icon(Icons.info_outline), title: Text('VERA 0.1.0'), subtitle: Text('Vehicle Expense Reminder Assistant · offline-first')),
     ])),
   ]);
@@ -262,6 +263,30 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cadangan tersimpan di $path')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _restore() async {
+    final controller = TextEditingController(text: '${PlatformEnv.dataDir()}/vera-backup-');
+    final confirmed = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
+      title: const Text('Pulihkan data'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Ini MENGHAPUS semua catatan saat ini lalu menggantinya dari file cadangan. Pastikan kamu sudah membuat cadangan.'),
+        const SizedBox(height: 16),
+        TextField(controller: controller, decoration: const InputDecoration(labelText: 'Path file .zip', border: OutlineInputBorder())),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Pulihkan'))],
+    ));
+    if (confirmed != true) return;
+    try {
+      final file = File(controller.text.trim());
+      final b64 = base64Encode(await file.readAsBytes());
+      await _api!.data('backup.import', {'base64': b64});
+      await _refresh();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Data berhasil dipulihkan')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal memulihkan: $e')));
     }
   }
 
