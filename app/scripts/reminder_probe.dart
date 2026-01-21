@@ -37,6 +37,7 @@ void main() {
     assert(list.first['status'] != 'Done', 'after reopen: ${list.first}');
     assert(list.first['reminder']['completed_at'] == null);
 
+    // ignore: avoid_print
     print('Reminder end-to-end OK: add → list → complete → reopen');
   } finally {
     api.dispose();

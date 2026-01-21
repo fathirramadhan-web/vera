@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'receipt_parser.dart';
+
+/// Pemindai dua mode: QR (langsung dari kamera) dan struk (foto → OCR lokal).
+/// Hasil selalu dikembalikan sebagai prefill, tidak langsung menulis data.
+class ScanPage extends StatefulWidget {
+  const ScanPage({super.key});
+
+  @override
+  State<ScanPage> createState() => _ScanPageState();
+}
+
+class _ScanPageState extends State<ScanPage> with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  final _scanner = MobileScannerController();
+  final _recognizer = TextRecognizer();
+  String? _raw;
+  Map<String, dynamic>? _prefill;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _scanner.dispose();
+    _recognizer.close();
+    super.dispose();
+  }
+
+  void _use(String raw, Map<String, dynamic> prefill) =>
+      setState(() { _raw = raw; _prefill = prefill; });
+
+  Future<void> _scanReceipt() async {
+    final picker = ImagePicker();
+    final x = await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
+    if (x == null) return;
+    setState(() => _busy = true);
+    try {
+      final text = (await _recognizer.processImage(InputImage.fromFilePath(x.path))).text;
+      _use(text, ReceiptParser.receiptPrefill(text));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal membaca struk: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Pindai'), bottom: TabBar(controller: _tabs,
+      tabs: const [Tab(text: 'QR'), Tab(text: 'Struk')])),
+    body: TabBarView(controller: _tabs, children: [
+      Column(children: [
+        Expanded(child: MobileScanner(controller: _scanner, onDetect: (capture) {
+          final raw = capture.barcodes.firstOrNull?.rawValue;
+          if (raw != null && _raw == null) _use(raw, ReceiptParser.qrPayload(raw));
+        })),
+        _result(),
+      ]),
+      Column(children: [
+        Expanded(child: Center(child: _busy
+          ? const CircularProgressIndicator()
+          : const Icon(Icons.receipt_long_outlined, size: 96, color: Colors.grey))),
+        Padding(padding: const EdgeInsets.all(16), child: FilledButton.icon(
+          onPressed: _scanReceipt, icon: const Icon(Icons.camera_alt), label: const Text('Ambil foto struk'))),
+        _result(),
+      ]),
+    ]),
+  );
+
+  Widget _result() {
+    if (_prefill == null) return const Padding(padding: EdgeInsets.all(16), child: Text('Arahkan kamera ke QR atau foto struk.'));
+    return Container(width: double.infinity, padding: const EdgeInsets.all(16), color: Colors.green.withValues(alpha: .08),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Hasil — periksa sebelum dipakai', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        if (_raw != null) Text(_raw!, maxLines: 3, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        const SizedBox(height: 8),
+        Text(_prefill.toString()),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: () => Navigator.pop(context, _prefill), child: const Text('Pakai isian ini')),
+        TextButton(onPressed: () => setState(() { _raw = null; _prefill = null; }), child: const Text('Ulangi')),
+      ]));
+  }
+}

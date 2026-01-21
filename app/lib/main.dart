@@ -1,33 +1,60 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'core_api.dart';
+import 'catalog.dart';
 import 'notifier.dart';
+import 'otto_page.dart';
+import 'scan_page.dart';
+import 'theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const VeraApp());
 }
 
-class VeraApp extends StatelessWidget {
+class VeraApp extends StatefulWidget {
   const VeraApp({super.key});
+  @override
+  State<VeraApp> createState() => _VeraAppState();
+}
+
+class _VeraAppState extends State<VeraApp> {
+  final _theme = ThemeController();
+
+  @override
+  void initState() { super.initState(); _theme.load(); _theme.addListener(_onTheme); }
+
+  void _onTheme() => setState(() {});
+
+  @override
+  void dispose() { _theme.removeListener(_onTheme); _theme.dispose(); super.dispose(); }
+
+  static ThemeData _base(Brightness b) => ThemeData(
+    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1B4FD8), brightness: b),
+    scaffoldBackgroundColor: b == Brightness.dark ? const Color(0xFF111114) : const Color(0xFFF5F5F7),
+    useMaterial3: true,
+    appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, elevation: 0,
+      foregroundColor: b == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)),
+    cardTheme: CardThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)), elevation: 0,
+      color: b == Brightness.dark ? const Color(0xFF1C1C1F) : Colors.white),
+  );
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'VERA',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1B4FD8)),
-      scaffoldBackgroundColor: const Color(0xFFF5F5F7),
-      useMaterial3: true,
-      appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0, foregroundColor: Color(0xFF1C1C1E)),
-      cardTheme: CardThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)), elevation: 0, color: Colors.white),
-    ),
-    home: const HomeScreen(),
+    theme: _base(Brightness.light),
+    darkTheme: _base(Brightness.dark),
+    themeMode: _theme.dark ? ThemeMode.dark : ThemeMode.light,
+    home: HomeScreen(theme: _theme),
   );
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final ThemeController theme;
+  const HomeScreen({super.key, required this.theme});
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -48,7 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _init() async {
     try {
-      _api = CoreApi('${PlatformEnv.dataDir()}/vera.db');
+      _api = CoreApi('${await PlatformEnv.dataDir()}/vera.db');
       await _notifier.init();
       await _refresh();
     } catch (e) {
@@ -72,12 +99,16 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Jadwalkan ulang pengingat yang belum selesai; batalkan yang selesai.
   Future<void> _syncNotifications() async {
     await _notifier.cancelAll();
+    final boot = <(int, String)>[];
     for (final row in _reminders) {
       final r = row['reminder'] as Map<String, dynamic>;
       final id = (r['id'] as num).toInt();
       if (r['completed_at'] != null) continue;
-      await _notifier.scheduleDaily(id, 'VERA: ${r['title']}', 'Cek catatan kendaraanmu di VERA.');
+      final title = '${r['title']}';
+      await _notifier.scheduleDaily(id, 'VERA: $title', 'Cek catatan kendaraanmu di VERA.');
+      boot.add((id, title));
     }
+    await _notifier.persistBoot(boot);
   }
 
   Future<void> _toggleReminder(Map<String, dynamic> row) async {
@@ -108,6 +139,12 @@ class _HomeScreenState extends State<HomeScreen> {
     )));
   }
 
+  Future<void> _openOtto() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => OttoPage(
+      history: _history, vehicles: _vehicles,
+    )));
+  }
+
   Future<void> _openVehicleForm() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => VehicleForm(onSaved: _refresh)));
   }
@@ -118,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('VERA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12, color: Color(0xFF1B4FD8))),
         Text(_current == null ? 'Kendaraanmu, terawat.' : 'Halo, ${_name(_current!)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-      ]), actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.dark_mode_outlined))]),
+      ]), actions: [IconButton(onPressed: () => widget.theme.setDark(!widget.theme.dark), icon: Icon(widget.theme.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined))]),
       floatingActionButton: FloatingActionButton(
         onPressed: () => showModalBottomSheet(context: context, builder: (_) => AddSheet(onSelect: _openForm)),
         child: const Icon(Icons.add, size: 32),
@@ -164,13 +201,16 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 6), Text(q.$4, style: const TextStyle(fontSize: 12)),
         ])))).toList()),
       const SizedBox(height: 16),
-      Card(child: InkWell(onTap: () => setState(() => _tab = 1), borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
+      Card(child: InkWell(onTap: _openOtto, borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
         const CircleAvatar(radius: 28, backgroundColor: Color(0xFFE8F0FE), child: Icon(Icons.smart_toy_outlined, size: 30, color: Color(0xFF1B4FD8))),
         const SizedBox(width: 16), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Catatan terakhir', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4), Text(_history.isEmpty ? 'Belum ada catatan.' : '${_kindLabel(_history.first['kind'])} · ${_history.first['date']}',
-              style: const TextStyle(color: Colors.grey, fontSize: 13)),
+          const Text('Tanya Otto', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4), Text('Jawaban dari catatanmu, lengkap dengan sumber.', style: const TextStyle(color: Colors.grey, fontSize: 13)),
         ])), const Icon(Icons.chevron_right),
+      ])))),
+      if (_history.isNotEmpty) Card(child: InkWell(onTap: () => setState(() => _tab = 1), borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
+        const Icon(Icons.history), const SizedBox(width: 16),
+        Expanded(child: Text('${_kindLabel(_history.first['kind'])} · ${_history.first['date']}')), const Icon(Icons.chevron_right),
       ])))),
     ]);
   }
@@ -250,6 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
       ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'), subtitle: const Text('Unduh ZIP berisi semua catatan'), trailing: const Icon(Icons.chevron_right), onTap: _backup),
       ListTile(leading: const Icon(Icons.restore_outlined), title: const Text('Pulihkan data'), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
+      ListTile(leading: Icon(widget.theme.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined), title: const Text('Tema gelap'), trailing: Switch(value: widget.theme.dark, onChanged: widget.theme.setDark)),
       const ListTile(leading: Icon(Icons.info_outline), title: Text('VERA 0.1.0'), subtitle: Text('Vehicle Expense Reminder Assistant · offline-first')),
     ])),
   ]);
@@ -257,7 +298,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _backup() async {
     try {
       final b64 = await _api!.data('backup.export') as String;
-      final dir = PlatformEnv.dataDir();
+      final dir = await PlatformEnv.dataDir();
       final path = '$dir/vera-backup-${DateTime.now().toIso8601String().substring(0, 10)}.zip';
       await File(path).writeAsBytes(base64Decode(b64));
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cadangan tersimpan di $path')));
@@ -267,7 +308,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _restore() async {
-    final controller = TextEditingController(text: '${PlatformEnv.dataDir()}/vera-backup-');
+    final controller = TextEditingController();
     final confirmed = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
       title: const Text('Pulihkan data'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -370,9 +411,13 @@ class _ReminderPageState extends State<ReminderPage> {
 }
 
 class PlatformEnv {
-  static String dataDir() {
-    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
-    return '$home/.vera';
+  static Future<String> dataDir() async {
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
+      return '$home/.vera';
+    }
+    final dir = await getApplicationSupportDirectory();
+    return dir.path;
   }
 }
 
@@ -416,7 +461,7 @@ class _VehicleFormState extends State<VehicleForm> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    final api = CoreApi('${PlatformEnv.dataDir()}/vera.db');
+    final api = CoreApi('${await PlatformEnv.dataDir()}/vera.db');
     try {
       await api.data('vehicle.add', {
         'vehicle_type': _type, 'brand': _brand.text.trim(), 'model': _model.text.trim(),
@@ -438,7 +483,11 @@ class _VehicleFormState extends State<VehicleForm> {
       SegmentedButton<String>(segments: const [ButtonSegment(value: 'car', label: Text('Mobil')), ButtonSegment(value: 'motorcycle', label: Text('Motor'))],
         selected: {_type}, onSelectionChanged: (s) => setState(() => _type = s.first)),
       const SizedBox(height: 16),
-      _field(_brand, 'Merek', validator: (v) => v?.isEmpty == true ? 'Wajib' : null),
+      TextField(controller: _brand, decoration: _deco('Merek'), onChanged: (_) => setState(() {})),
+      const SizedBox(height: 8),
+      if (_brand.text.isNotEmpty && BrandCatalog.search(_type, _brand.text).isNotEmpty)
+        Wrap(spacing: 8, runSpacing: 4, children: BrandCatalog.search(_type, _brand.text).take(6).map((b) =>
+          ActionChip(label: Text(b), onPressed: () => setState(() => _brand.text = b))).toList()),
       _field(_model, 'Model', validator: (v) => v?.isEmpty == true ? 'Wajib' : null),
       _field(_nickname, 'Panggilan (mis. Avanza Bapak)'),
       _field(_year, 'Tahun', keyboard: TextInputType.number),
@@ -485,9 +534,23 @@ class _EntryFormState extends State<EntryForm> {
     'expense': 'expense.add', 'tax': 'tax.add', 'document': 'document.add', 'reminder': 'reminder.add',
   }[_kind]!;
 
+  Future<void> _scan() async {
+    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(builder: (_) => const ScanPage()),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (result['date'] is String) _date.text = result['date'] as String;
+      if (result['amount'] is num) _amount.text = '${result['amount']}';
+      if (result['liters'] is num) _liters.text = '${result['liters']}';
+      if (result['odometer'] is num) _odo.text = '${result['odometer']}';
+      if (result['title'] is String) _title.text = result['title'] as String;
+    });
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate() || _vehicle == null) { setState(() => _error ??= 'Kendaraan wajib dipilih'); return; }
-    final api = CoreApi('${PlatformEnv.dataDir()}/vera.db');
+    final api = CoreApi('${await PlatformEnv.dataDir()}/vera.db');
     final fields = <String, dynamic>{'vehicle_id': _vehicle, 'date': _date.text};
     switch (_kind) {
       case 'fuel':
@@ -526,10 +589,12 @@ class _EntryFormState extends State<EntryForm> {
   @override
   Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(_titleText)),
     body: Form(key: _formKey, child: ListView(padding: const EdgeInsets.all(20), children: [
-      DropdownButtonFormField<int>(value: _vehicle, hint: const Text('Pilih kendaraan'), items: widget.vehicles
+      DropdownButtonFormField<int>(initialValue: _vehicle, hint: const Text('Pilih kendaraan'), items: widget.vehicles
         .map((v) => DropdownMenuItem(value: (v['id'] as num).toInt(), child: Text('${v['brand']} ${v['model']}'))).toList(),
         onChanged: (v) => setState(() => _vehicle = v)),
       const SizedBox(height: 16),
+      if (_kind == 'fuel' || _kind == 'odometer' || _kind == 'maintenance')
+        Padding(padding: const EdgeInsets.only(bottom: 16), child: OutlinedButton.icon(onPressed: _scan, icon: const Icon(Icons.qr_code_scanner), label: const Text('Pindai QR / struk'))),
       _dateField('Tanggal', _date),
       const SizedBox(height: 16),
       ..._kindFields(),
@@ -572,7 +637,7 @@ class _EntryFormState extends State<EntryForm> {
   }
 
   Widget _dropdown(List<String> items, String label) => DropdownButtonFormField<String>(
-    value: _category, decoration: _deco(label), hint: Text(label), items: items.map((c) => DropdownMenuItem(value: c, child: Text(c.replaceAll('_', ' ')))).toList(),
+    initialValue: _category, decoration: _deco(label), hint: Text(label), items: items.map((c) => DropdownMenuItem(value: c, child: Text(c.replaceAll('_', ' ')))).toList(),
     onChanged: (v) => setState(() => _category = v),
   );
 

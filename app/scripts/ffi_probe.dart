@@ -36,6 +36,7 @@ void main() {
 
     final history = api.data('history.list') as List;
     assert(history.length >= 2, 'history.list: $history');
+    // ignore: avoid_print
     print('history kinds: ${history.map((e) => e['kind']).toList()}');
 
     final insight = api.data('insight.summary', {
@@ -44,7 +45,9 @@ void main() {
     assert(insight['total_cost'] == 216000.0, 'insight: $insight');
     assert((insight['distance_km'] as num) > 0, 'distance: $insight');
     assert((insight['avg_km_per_liter'] as num) > 0, 'efficiency: $insight');
+    // ignore: avoid_print
     print('FFI end-to-end OK: vehicle → fuel → history → insight');
+    // ignore: avoid_print
     print('insight: $insight');
   } finally {
     api.dispose();

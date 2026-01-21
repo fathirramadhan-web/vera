@@ -1,4 +1,5 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -15,6 +16,8 @@ class ReminderNotifier {
     const settings = InitializationSettings(android: android, iOS: darwin);
     try {
       _ready = await _plugin.initialize(settings: settings) ?? false;
+      final impl = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      await impl?.requestNotificationsPermission();
     } catch (_) {
       _ready = false;
     }
@@ -39,6 +42,12 @@ class ReminderNotifier {
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
     );
+  }
+
+  /// Simpan daftar `id|judul` untuk BootReceiver Android (reschedule setelah reboot).
+  Future<void> persistBoot(List<(int, String)> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('vera_reminders', items.map((e) => '${e.$1}|${e.$2}').join('\n'));
   }
 
   Future<void> cancel(int id) async {
