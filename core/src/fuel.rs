@@ -24,6 +24,18 @@ pub fn log_fuel(db: &Db, input: NewFuelLog) -> Result<i64> {
 pub fn log_odometer(db: &Db, input: NewOdometerLog) -> Result<i64> {
     if input.odometer < 0.0 { return Err(Error::Invalid("odometer negatif".into())); }
     let conn = db.lock().unwrap();
+    let last: Option<f64> = conn.query_row(
+        "SELECT MAX(km) FROM (
+           SELECT odometer AS km, vehicle_id FROM odometer_logs
+           UNION ALL SELECT odometer, vehicle_id FROM fuel_logs
+           UNION ALL SELECT odometer, vehicle_id FROM maintenances
+         ) WHERE vehicle_id=?1",
+        params![input.vehicle_id], |r| r.get::<_, Option<f64>>(0))?;
+    if let Some(l) = last {
+        if input.odometer < l {
+            return Err(Error::Invalid(format!("odometer mundur: {current} < {last}", current = input.odometer, last = l)));
+        }
+    }
     let now = crate::now();
     conn.execute(
         "INSERT INTO odometer_logs (vehicle_id,date,odometer,notes,created_at,updated_at)

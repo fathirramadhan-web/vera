@@ -1,5 +1,15 @@
 use vera_core::ffi;
 
+fn j(res: String) -> serde_json::Value { serde_json::from_str(&res).unwrap() }
+
+fn seed(db: &str) -> (usize, i64, i64) {
+    let h = ffi::open_handle(db).unwrap();
+    let v = j(ffi::call(h, "vehicle.add", r#"{"vehicle_type":"car","brand":"Toyota","model":"Avanza","year":2022,"plate":null,"nickname":null,"initial_odometer":0.0}"#));
+    let vid = v["data"]["id"].as_i64().unwrap();
+    let f = j(ffi::call(h, "fuel.add", &format!(r#"{{"vehicle_id":{vid},"date":"2026-01-01","odometer":100.0,"fuel_type_id":null,"liters":10.0,"price_per_liter":10000.0,"station":null,"notes":null}}"#)));
+    (h, vid, f["data"].as_i64().unwrap())
+}
+
 #[test]
 fn ffi_vehicle_add_then_list() {
     let dir = tempfile::tempdir().unwrap();
@@ -26,4 +36,87 @@ fn ffi_unknown_method_returns_error() {
     let v: serde_json::Value = serde_json::from_str(&res).unwrap();
     assert_eq!(v["ok"], false);
     assert!(v["error"].as_str().unwrap().contains("unknown method"));
+}
+
+#[test]
+fn ffi_fuel_add_then_history_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, _, _) = seed(&dir.path().join("a2.sqlite").to_string_lossy());
+    let v = j(ffi::call(h, "history.list", "{}"));
+    assert_eq!(v["data"].as_array().unwrap().len(), 1, "{v}");
+    assert_eq!(v["data"][0]["kind"], "fuel");
+}
+
+#[test]
+fn ffi_entry_remove_removes_history_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, _, id) = seed(&dir.path().join("b2.sqlite").to_string_lossy());
+    let v = j(ffi::call(h, "entry.remove", &format!(r#"{{"kind":"fuel","id":{id}}}"#)));
+    assert_eq!(v["ok"], true, "{v}");
+    let v = j(ffi::call(h, "history.list", "{}"));
+    assert_eq!(v["data"].as_array().unwrap().len(), 0, "{v}");
+}
+
+#[test]
+fn ffi_entry_remove_rejects_unknown_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, _, id) = seed(&dir.path().join("c2.sqlite").to_string_lossy());
+    let v = j(ffi::call(h, "entry.remove", &format!(r#"{{"kind":"evil","id":{id}}}"#)));
+    assert_eq!(v["ok"], false, "{v}");
+}
+
+#[test]
+fn ffi_history_filter_by_kind_and_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, vid, _) = seed(&dir.path().join("d2.sqlite").to_string_lossy());
+    j(ffi::call(h, "odometer.add", &format!(r#"{{"vehicle_id":{vid},"date":"2026-02-02","odometer":200.0,"notes":null}}"#)));
+    let v = j(ffi::call(h, "history.list", r#"{"kind":"odometer"}"#));
+    assert_eq!(v["data"].as_array().unwrap().len(), 1, "{v}");
+    let v = j(ffi::call(h, "history.list", r#"{"date_from":"2026-02-01","date_to":"2026-02-28"}"#));
+    assert_eq!(v["data"].as_array().unwrap().len(), 1, "{v}");
+}
+
+#[test]
+fn ffi_odometer_add_rejects_backward_reading() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, vid, _) = seed(&dir.path().join("e2.sqlite").to_string_lossy());
+    let v = j(ffi::call(h, "odometer.add", &format!(r#"{{"vehicle_id":{vid},"date":"2026-01-02","odometer":50.0,"notes":null}}"#)));
+    assert_eq!(v["ok"], false, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("odometer"), "{v}");
+}
+
+#[test]
+fn ffi_attachment_add_then_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = ffi::open_handle(&dir.path().join("f2.sqlite").to_string_lossy()).unwrap();
+    let v = j(ffi::call(h, "attachment.add", &format!(r#"{{"kind":"fuel","entry_id":1,"mime_type":"image/jpeg","path":"/tmp/a.jpg","size_bytes":42}}"#)));
+    assert_eq!(v["ok"], true, "{v}");
+    let v = j(ffi::call(h, "attachment.list", r#"{"kind":"fuel","entry_id":1}"#));
+    assert_eq!(v["data"].as_array().unwrap().len(), 1, "{v}");
+}
+
+#[test]
+fn ffi_wipe_removes_all_user_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, _, _) = seed(&dir.path().join("g2.sqlite").to_string_lossy());
+    let v = j(ffi::call(h, "data.wipe", "{}"));
+    assert_eq!(v["ok"], true, "{v}");
+    let v = j(ffi::call(h, "history.list", "{}"));
+    assert_eq!(v["data"].as_array().unwrap().len(), 0, "{v}");
+    let v = j(ffi::call(h, "vehicle.list", "{}"));
+    assert_eq!(v["data"].as_array().unwrap().len(), 0, "{v}");
+}
+
+#[test]
+fn ffi_entry_get_and_update_roundtrip() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, _, id) = seed(&dir.path().join("h2.sqlite").to_string_lossy());
+    let v = j(ffi::call(h, "entry.get", &format!(r#"{{"kind":"fuel","id":{id}}}"#)));
+    assert_eq!(v["ok"], true, "{v}");
+    assert_eq!(v["data"]["liters"], 10.0, "{v}");
+    let v = j(ffi::call(h, "entry.update", &format!(r#"{{"kind":"fuel","id":{id},"fields":{{"liters":12.0,"notes":"revisi"}}}}"#)));
+    assert_eq!(v["ok"], true, "{v}");
+    let v = j(ffi::call(h, "entry.get", &format!(r#"{{"kind":"fuel","id":{id}}}"#)));
+    assert_eq!(v["data"]["liters"], 12.0, "{v}");
+    assert_eq!(v["data"]["notes"], "revisi", "{v}");
 }

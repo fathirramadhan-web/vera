@@ -1,7 +1,7 @@
 //! Jembatan JSON in-process untuk Flutter/Dart via dart:ffi.
 //! Dart kirim UTF-8 JSON, terima UTF-8 JSON `{ok, data|error}`.
 
-use crate::{backup, fuel, insight, maintenance, model::*, reminder, vehicle, Db, Result};
+use crate::{backup, entry, fuel, insight, maintenance, model::*, reminder, vehicle, Db, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -57,9 +57,55 @@ pub fn call(handle: usize, method: &str, args: &str) -> String {
             "vehicle.list" => Ok(ok(vehicle::list(db)?)),
             "history.list" => {
                 #[derive(serde::Deserialize)]
-                struct A { vehicle_id: Option<i64>, limit: Option<i64> }
-                let a: A = if args.trim().is_empty() { A { vehicle_id: None, limit: None } } else { parse(args)? };
-                Ok(ok(history(db, a.vehicle_id, a.limit.unwrap_or(100).clamp(1, 1000))?))
+                struct A { vehicle_id: Option<i64>, limit: Option<i64>, kind: Option<String>,
+                         date_from: Option<String>, date_to: Option<String> }
+                let a: A = if args.trim().is_empty() { A { vehicle_id: None, limit: None, kind: None, date_from: None, date_to: None } } else { parse(args)? };
+                if let Some(k) = &a.kind { crate::entry::table(k)?; }
+                Ok(ok(history(db, a.vehicle_id, a.kind.as_deref(), a.date_from.as_deref(),
+                    a.date_to.as_deref(), a.limit.unwrap_or(100).clamp(1, 1000))?))
+            }
+            "entry.get" => {
+                #[derive(serde::Deserialize)]
+                struct A { kind: String, id: i64 }
+                let a: A = parse(args)?;
+                Ok(ok(entry::get(db, &a.kind, a.id)?))
+            }
+            "entry.update" => {
+                #[derive(serde::Deserialize)]
+                struct A { kind: String, id: i64, fields: serde_json::Map<String, Value> }
+                let a: A = parse(args)?;
+                entry::update(db, &a.kind, a.id, &a.fields)?;
+                Ok(ok(json!({})))
+            }
+            "entry.remove" => {
+                #[derive(serde::Deserialize)]
+                struct A { kind: String, id: i64 }
+                let a: A = parse(args)?;
+                entry::remove(db, &a.kind, a.id)?;
+                Ok(ok(json!({})))
+            }
+            "attachment.add" => {
+                #[derive(serde::Deserialize)]
+                struct A { kind: String, entry_id: i64, mime_type: String, path: String, size_bytes: i64 }
+                let a: A = parse(args)?;
+                Ok(ok(entry::attachment_add(db, &a.kind, a.entry_id, &a.mime_type, &a.path, a.size_bytes)?))
+            }
+            "attachment.list" => {
+                #[derive(serde::Deserialize)]
+                struct A { kind: String, entry_id: i64 }
+                let a: A = parse(args)?;
+                Ok(ok(entry::attachment_list(db, &a.kind, a.entry_id)?))
+            }
+            "attachment.remove" => {
+                #[derive(serde::Deserialize)]
+                struct A { id: i64 }
+                let a: A = parse(args)?;
+                entry::attachment_remove(db, a.id)?;
+                Ok(ok(json!({})))
+            }
+            "data.wipe" => {
+                entry::wipe(db)?;
+                Ok(ok(json!({})))
             }
             "vehicle.rename" => {
                 #[derive(serde::Deserialize)]
@@ -159,7 +205,8 @@ pub fn call(handle: usize, method: &str, args: &str) -> String {
 
 /// Timeline lintasan: BBM, odometer, servis, biaya, pajak, dokumen.
 /// Satu query UNION ALL diurutkan tanggal terbaru.
-fn history(db: &Db, vehicle_id: Option<i64>, limit: i64) -> Result<Vec<Value>> {
+fn history(db: &Db, vehicle_id: Option<i64>, kind: Option<&str>, date_from: Option<&str>,
+           date_to: Option<&str>, limit: i64) -> Result<Vec<Value>> {
     let conn = db.lock().unwrap();
     let mut stmt = conn.prepare(
         "SELECT * FROM (
@@ -170,9 +217,12 @@ fn history(db: &Db, vehicle_id: Option<i64>, limit: i64) -> Result<Vec<Value>> {
            UNION ALL SELECT id,'tax',due_date AS date,vehicle_id,amount,CAST(NULL AS REAL),type FROM tax_payments
            UNION ALL SELECT id,'document',COALESCE(issue_date,expiry_date,created_at) AS date,vehicle_id,CAST(NULL AS REAL),CAST(NULL AS REAL),title FROM documents
          ) h WHERE (?1 IS NULL OR vehicle_id=?1)
-         ORDER BY date DESC, id DESC LIMIT ?2",
+           AND (?2 IS NULL OR kind=?2)
+           AND (?3 IS NULL OR date>=?3)
+           AND (?4 IS NULL OR date<=?4)
+         ORDER BY date DESC, id DESC LIMIT ?5",
     )?;
-    let rows = stmt.query_map(rusqlite::params![vehicle_id, limit], |r| {
+    let rows = stmt.query_map(rusqlite::params![vehicle_id, kind, date_from, date_to, limit], |r| {
         Ok(json!({
             "id": r.get::<_, i64>(0)?,
             "kind": r.get::<_, String>(1)?,

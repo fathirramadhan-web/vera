@@ -8,6 +8,7 @@ pub mod vehicle;
 pub mod fuel;
 pub mod odometer;
 pub mod maintenance;
+pub mod entry;
 pub mod expense;
 pub mod tax;
 pub mod document;
@@ -64,6 +65,20 @@ pub fn open(path: &str) -> Result<Db> {
 
 fn init(conn: &Connection) -> Result<()> {
     conn.execute_batch(SCHEMA)?;
+    migrate(conn)?;
+    Ok(())
+}
+
+/// Migration ringan untuk DB yang dibuat sebelum kolom attachments.kind/entry_id ada.
+fn migrate(conn: &Connection) -> Result<()> {
+    let has = |col: &str| -> Result<bool> {
+        let mut stmt = conn.prepare(&format!("PRAGMA table_info(attachments)"))?;
+        let found = stmt.query_map([], |r| r.get::<_, String>(1))?
+            .any(|c| c.as_deref() == Ok(col));
+        Ok(found)
+    };
+    if !has("kind")? { conn.execute("ALTER TABLE attachments ADD COLUMN kind TEXT", [])?; }
+    if !has("entry_id")? { conn.execute("ALTER TABLE attachments ADD COLUMN entry_id INTEGER", [])?; }
     Ok(())
 }
 

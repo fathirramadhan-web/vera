@@ -7,6 +7,8 @@ import 'catalog.dart';
 import 'notifier.dart';
 import 'otto_page.dart';
 import 'scan_page.dart';
+import 'history_page.dart';
+import 'attachment_sheet.dart';
 import 'theme.dart';
 
 void main() {
@@ -243,21 +245,8 @@ class _HomeScreenState extends State<HomeScreen> {
     )));
   }
 
-  Widget _historyPage() {
-    final items = _vehicleId == null ? _history : _history.where((h) => (h['vehicle_id'] as num).toInt() == _vehicleId).toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
-      const Text('Riwayat', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 4), const Text('Semua catatan kendaraanmu', style: TextStyle(color: Colors.grey)),
-      const SizedBox(height: 20),
-      if (items.isEmpty) const Padding(padding: EdgeInsets.only(top: 80), child: Center(child: Text('Belum ada riwayat.\nTekan + untuk mencatat.', textAlign: TextAlign.center)))
-      else ...items.map((h) => Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
-        leading: CircleAvatar(backgroundColor: _kindColor(h['kind']), child: Icon(_kindIcon(h['kind']), color: Colors.white)),
-        title: Text(h['title'] ?? _kindLabel(h['kind'])),
-        subtitle: Text('${h['date']} · ${_kindLabel(h['kind'])}'),
-        trailing: (h['amount'] as num?) != null ? Text(_money(h['amount']), style: const TextStyle(fontWeight: FontWeight.bold)) : null,
-      ))),
-    ]);
-  }
+  Widget _historyPage() => HistoryPage(api: _api, items: _history, vehicles: _vehicles,
+    vehicleId: _vehicleId, onChanged: _refresh);
 
   Widget _insight() {
     if (_vehicleId == null) return const Center(child: Text('Tambah kendaraan untuk melihat insight.'));
@@ -290,10 +279,65 @@ class _HomeScreenState extends State<HomeScreen> {
       ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
       ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'), subtitle: const Text('Unduh ZIP berisi semua catatan'), trailing: const Icon(Icons.chevron_right), onTap: _backup),
       ListTile(leading: const Icon(Icons.restore_outlined), title: const Text('Pulihkan data'), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
+      ListTile(leading: const Icon(Icons.help_outline), title: const Text('Bantuan & privasi'), trailing: const Icon(Icons.chevron_right), onTap: _help),
+      ListTile(leading: const Icon(Icons.delete_forever_outlined), title: const Text('Hapus semua data'), subtitle: const Text('Tidak bisa dibatalkan'), onTap: _wipe),
       ListTile(leading: Icon(widget.theme.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined), title: const Text('Tema gelap'), trailing: Switch(value: widget.theme.dark, onChanged: widget.theme.setDark)),
       const ListTile(leading: Icon(Icons.info_outline), title: Text('VERA 0.1.0'), subtitle: Text('Vehicle Expense Reminder Assistant · offline-first')),
     ])),
   ]);
+
+  Future<void> _help() async {
+    await showDialog<void>(context: context, builder: (_) => AlertDialog(
+      title: const Text('Bantuan & privasi'),
+      content: const SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Cara pakai', style: TextStyle(fontWeight: FontWeight.bold)),
+        SizedBox(height: 6),
+        Text('1. Tambah kendaraan di Pengaturan → Kendaraan.\n'
+             '2. Catat BBM, servis, biaya, pajak, dan dokumen lewat tombol +.\n'
+             '3. Pindai QR SPBU atau foto struk untuk mengisi form otomatis.\n'
+             '4. Buka Riwayat untuk mengedit atau menghapus catatan.\n'
+             '5. Cadangkan data secara berkala ke file ZIP.'),
+        SizedBox(height: 16),
+        Text('Privasi', style: TextStyle(fontWeight: FontWeight.bold)),
+        SizedBox(height: 6),
+        Text('Semua catatan disimpan di perangkatmu. VERA tidak mengirim data ke server. '
+             'Otto menjawab hanya dari riwayat lokal dan menyertakan sumbernya. '
+             'Cadangan ZIP dibuat olehmu dan tidak diunggah otomatis.'),
+        SizedBox(height: 16),
+        Text('Lisensi', style: TextStyle(fontWeight: FontWeight.bold)),
+        SizedBox(height: 6),
+        Text('MIT License. Lib Rust (vera-core) dan aplikasi Flutter VERA.'),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup'))],
+    ));
+  }
+
+  Future<void> _wipe() async {
+    final controller = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
+      title: const Text('Hapus semua data?'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Seluruh kendaraan, catatan, pengingat, dan lampiran akan dihapus permanen. '
+            'Buat cadangan dulu bila perlu. Ketik HAPUS untuk melanjutkan.'),
+        const SizedBox(height: 12),
+        TextField(controller: controller, decoration: const InputDecoration(labelText: 'Ketik HAPUS', border: OutlineInputBorder())),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hapus semua'))],
+    ));
+    if (ok != true) return;
+    if (controller.text.trim().toUpperCase() != 'HAPUS') {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Konfirmasi salah, data tidak dihapus')));
+      return;
+    }
+    try {
+      await _api!.data('data.wipe');
+      await _refresh();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Semua data dihapus')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
 
   Future<void> _backup() async {
     try {
@@ -349,8 +393,6 @@ const _quick = [
 String _name(Map<String, dynamic> v) => (v['nickname']?.isNotEmpty ?? false) ? v['nickname'] : '${v['model'] ?? ''}';
 String _money(dynamic n) => 'Rp${((n as num?)?.toInt() ?? 0).toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}';
 String _kindLabel(dynamic k) => const {'fuel': 'Isi BBM', 'odometer': 'Odometer', 'maintenance': 'Perawatan', 'expense': 'Pengeluaran', 'tax': 'Pajak', 'document': 'Dokumen', 'reminder': 'Pengingat'}[k] ?? '$k';
-Color _kindColor(dynamic k) => const {'fuel': Color(0xFF16A34A), 'odometer': Color(0xFF0891B2), 'maintenance': Color(0xFF7C3AED), 'expense': Color(0xFFDB2777), 'tax': Color(0xFFDC2626), 'document': Color(0xFF4B5563)}[k] ?? Colors.blueGrey;
-IconData _kindIcon(dynamic k) => const {'fuel': Icons.local_gas_station, 'odometer': Icons.speed, 'maintenance': Icons.build, 'expense': Icons.payments, 'tax': Icons.receipt_long, 'document': Icons.folder}[k] ?? Icons.history;
 
 class ReminderPage extends StatefulWidget {
   final List<Map<String, dynamic>> reminders;
@@ -577,7 +619,12 @@ class _EntryFormState extends State<EntryForm> {
         });
     }
     try {
-      await api.data(_method, fields);
+      final saved = await api.data(_method, fields);
+      if (_kind != 'reminder' && mounted && saved is num) {
+        final api2 = api;
+        await showModalBottomSheet(context: context, isScrollControlled: true,
+          builder: (_) => AttachmentSheet(api: api2, kind: _kind, entryId: saved.toInt()));
+      }
       api.dispose();
       widget.onSaved();
       if (mounted) Navigator.of(context).pop();
