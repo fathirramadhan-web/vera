@@ -1,5 +1,5 @@
 //! vera-core: inti offline Vera.
-//! DB Drift-like SQLite; skema mengikuti fakta AOT Vera (bukan salinan source).
+//! DB Drift-like SQLite; skema mengikuti fakta AOT aplikasi referensi (bukan salinan source).
 
 mod schema;
 

@@ -40,7 +40,7 @@ REA `identify_flutter_build` pada `split_config.arm64_v8a.apk`:
 - Scan struk: OCR membaca (BBM) *price per liter, total, fuel grade, station*;
   (servis) *jobs, parts & prices, total, workshop name*. Validasi jam perangkat;
   crop wajib; kuota terpisah reset tiap tanggal 1.
-- Backup: format `com.vera.backup` / `com.carbuddy.backup`, file
+- Backup: format `com.vera.backup`, file
   `vera-backup-*`, ZIP berisi manifest + attachment; restore menggantikan
   seluruh data lokal; batas attachment & ukuran; validasi path (path traversal
   ditolak).
