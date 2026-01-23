@@ -120,3 +120,36 @@ fn ffi_entry_get_and_update_roundtrip() {
     assert_eq!(v["data"]["liters"], 12.0, "{v}");
     assert_eq!(v["data"]["notes"], "revisi", "{v}");
 }
+
+#[test]
+fn ffi_wipe_keeps_master_catalogs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, _, _) = seed(&dir.path().join("i2.sqlite").to_string_lossy());
+    j(ffi::call(h, "data.wipe", "{}"));
+    let v = j(ffi::call(h, "backup.export", "{}"));
+    assert_eq!(v["ok"], true, "{v}");
+}
+
+#[test]
+fn ffi_edit_odometer_recomputes_current_max() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, vid, fid) = seed(&dir.path().join("j2.sqlite").to_string_lossy());
+    // seed belum punya odometer_logs; tambah dua bacaan
+    let o = j(ffi::call(h, "odometer.add", &format!(r#"{{"vehicle_id":{vid},"date":"2026-01-02","odometer":200.0,"notes":null}}"#)));
+    let oid = o["data"].as_i64().unwrap();
+    let v: serde_json::Value = serde_json::from_str(&ffi::call(h, "vehicle.list", "{}")).unwrap();
+    let before = v["data"][0]["current_odometer"].as_f64().unwrap();
+    assert_eq!(before, 200.0);
+    // ubah ke 300 → current ikut naik; hapus → turun ke MAX entri tersisa
+    j(ffi::call(h, "entry.update", &format!(r#"{{"kind":"odometer","id":{oid},"fields":{{"odometer":300.0}}}}"#)));
+    let v: serde_json::Value = serde_json::from_str(&ffi::call(h, "vehicle.list", "{}")).unwrap();
+    assert_eq!(v["data"][0]["current_odometer"].as_f64().unwrap(), 300.0);
+    j(ffi::call(h, "entry.remove", &format!(r#"{{"kind":"odometer","id":{oid}}}"#)));
+    let v: serde_json::Value = serde_json::from_str(&ffi::call(h, "vehicle.list", "{}")).unwrap();
+    assert_eq!(v["data"][0]["current_odometer"].as_f64().unwrap(), 100.0, "{v}");
+    // hapus也算: fuel id juga ikut dihapus → current kembali ke initial 0
+    j(ffi::call(h, "entry.remove", &format!(r#"{{"kind":"fuel","id":{fid}}}"#)));
+    let v: serde_json::Value = serde_json::from_str(&ffi::call(h, "vehicle.list", "{}")).unwrap();
+    assert_eq!(v["data"][0]["current_odometer"].as_f64().unwrap(), 0.0, "{v}");
+}
+

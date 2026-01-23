@@ -47,6 +47,23 @@ pub fn log_odometer(db: &Db, input: NewOdometerLog) -> Result<i64> {
     Ok(id)
 }
 
+/// Hitung ulang odometer kendaraan dari MAX seluruh entri + nilai awal.
+pub fn recompute_odometer(conn: &rusqlite::Connection, vehicle_id: i64) -> Result<()> {
+    let initial: f64 = conn.query_row("SELECT initial_odometer FROM vehicles WHERE id=?1",
+        params![vehicle_id], |r| r.get::<_, f64>(0)).unwrap_or(0.0);
+    let highest: Option<f64> = conn.query_row(
+        "SELECT MAX(km) FROM (
+           SELECT odometer AS km, vehicle_id FROM odometer_logs
+           UNION ALL SELECT odometer, vehicle_id FROM fuel_logs
+           UNION ALL SELECT odometer, vehicle_id FROM maintenances
+         ) WHERE vehicle_id=?1",
+        params![vehicle_id], |r| r.get::<_, Option<f64>>(0))?;
+    let current = highest.map(|h| h.max(initial)).unwrap_or(initial);
+    conn.execute("UPDATE vehicles SET current_odometer=?2, updated_at=?3 WHERE id=?1",
+        params![vehicle_id, current, crate::now()])?;
+    Ok(())
+}
+
 /// Tingkatkan current_odometer hanya bila lebih besar; jangan pernah menurun.
 pub fn sync_odometer(conn: &rusqlite::Connection, vehicle_id: i64, km: f64) -> Result<()> {
     conn.execute(

@@ -1,5 +1,5 @@
 use crate::{Db, Error, Result};
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 
 pub const KINDS: &[&str] = &["fuel", "odometer", "maintenance", "expense", "tax", "document"];
 
@@ -18,9 +18,13 @@ pub fn table(kind: &str) -> Result<&'static str> {
 pub fn remove(db: &Db, kind: &str, id: i64) -> Result<()> {
     let table = table(kind)?;
     let conn = db.lock().unwrap();
+    let vehicle_id: Option<i64> = conn.query_row(
+        &format!("SELECT vehicle_id FROM {table} WHERE id=?1"), params![id],
+        |r| r.get::<_, i64>(0)).optional()?;
     let n = conn.execute(&format!("DELETE FROM {table} WHERE id=?1"), params![id])?;
     if n == 0 { return Err(Error::NotFound("entri tidak ditemukan".into())); }
     conn.execute("DELETE FROM attachments WHERE kind=?1 AND entry_id=?2", params![kind, id])?;
+    if let Some(vid) = vehicle_id { crate::fuel::recompute_odometer(&conn, vid)?; }
     Ok(())
 }
 
@@ -76,9 +80,14 @@ pub fn update(db: &Db, kind: &str, id: i64, fields: &serde_json::Map<String, ser
     vals.push(rusqlite::types::Value::Text(crate::now()));
     vals.push(rusqlite::types::Value::Integer(id));
     let conn = db.lock().unwrap();
+    let vid: Option<i64> = conn.query_row(&format!("SELECT vehicle_id FROM {table} WHERE id=?1"),
+        params![id], |r| r.get::<_, i64>(0)).optional()?;
     let sql = format!("UPDATE {table} SET {} WHERE id=?{}", sets.join(","), id_param + 1);
     let n = conn.execute(&sql, rusqlite::params_from_iter(vals))?;
     if n == 0 { return Err(Error::NotFound("entri tidak ditemukan".into())); }
+    if fields.contains_key("odometer") {
+        if let Some(vid) = vid { crate::fuel::recompute_odometer(&conn, vid)?; }
+    }
     Ok(())
 }
 
