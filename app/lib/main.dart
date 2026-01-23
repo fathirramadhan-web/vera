@@ -341,8 +341,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _backup() async {
     try {
-      final b64 = await _api!.data('backup.export') as String;
       final dir = await PlatformEnv.dataDir();
+      final b64 = await _api!.data('backup.export', {'attachments_dir': dir}) as String;
       final path = '$dir/vera-backup-${DateTime.now().toIso8601String().substring(0, 10)}.zip';
       await File(path).writeAsBytes(base64Decode(b64));
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cadangan tersimpan di $path')));
@@ -367,7 +367,8 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final file = File(controller.text.trim());
       final b64 = base64Encode(await file.readAsBytes());
-      await _api!.data('backup.import', {'base64': b64});
+      final dir = await PlatformEnv.dataDir();
+      await _api!.data('backup.import', {'base64': b64, 'attachments_dir': dir});
       await _refresh();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Data berhasil dipulihkan')));
     } catch (e) {

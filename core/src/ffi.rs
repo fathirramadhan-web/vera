@@ -187,15 +187,20 @@ pub fn call(handle: usize, method: &str, args: &str) -> String {
                 Ok(ok(insight::avg_km_per_liter(db, a.vehicle_id)?))
             }
             "backup.export" => {
-                let bytes = backup::export(db)?;
+                #[derive(serde::Deserialize, Default)]
+                struct A { attachments_dir: Option<String> }
+                let a: A = parse(args).unwrap_or_default();
+                let root = a.attachments_dir.as_deref().map(std::path::Path::new);
+                let bytes = backup::export_with_files(db, root)?;
                 Ok(ok(base64_encode(&bytes)))
             }
             "backup.import" => {
                 #[derive(serde::Deserialize)]
-                struct A { base64: String }
+                struct A { base64: String, attachments_dir: Option<String> }
                 let a: A = parse(args)?;
                 let bytes = base64_decode(&a.base64)?;
-                Ok(ok(backup::import(db, &bytes)?))
+                let root = a.attachments_dir.as_deref().map(std::path::Path::new);
+                Ok(ok(backup::import_with_files(db, &bytes, root)?))
             }
             _ => Err(crate::Error::Invalid(format!("unknown method: {method}"))),
         }
