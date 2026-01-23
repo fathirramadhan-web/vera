@@ -186,6 +186,13 @@ pub fn call(handle: usize, method: &str, args: &str) -> String {
                 let a: A = parse(args)?;
                 Ok(ok(insight::avg_km_per_liter(db, a.vehicle_id)?))
             }
+            "insight.estimate" => {
+                #[derive(serde::Deserialize)]
+                struct A { vehicle_id: i64, tank_liters: f64, today: Option<String> }
+                let a: A = parse(args)?;
+                let today = a.today.unwrap_or_else(|| crate::now()[..10].into());
+                Ok(ok(insight::estimate_next_fill(db, a.vehicle_id, a.tank_liters, &today)?))
+            }
             "backup.export" => {
                 #[derive(serde::Deserialize, Default)]
                 struct A { attachments_dir: Option<String> }

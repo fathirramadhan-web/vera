@@ -10,6 +10,9 @@ import 'scan_page.dart';
 import 'history_page.dart';
 import 'attachment_sheet.dart';
 import 'theme.dart';
+import 'insight_rules.dart';
+import 'privacy_notices.dart';
+import 'vehicle_manager.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -69,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Map<String, dynamic>> _reminders = [];
   int _selected = 0;
   int _tab = 0;
+  InsightPeriod _period = InsightPeriod.bulan;
   bool _loading = true;
   String? _error;
 
@@ -251,31 +255,61 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _insight() {
     if (_vehicleId == null) return const Center(child: Text('Tambah kendaraan untuk melihat insight.'));
     final now = DateTime.now();
-    final from = DateTime(now.year, now.month, 1).toIso8601String().substring(0, 10);
-    final to = now.toIso8601String().substring(0, 10);
-    return FutureBuilder(future: _api!.data('insight.summary', {'vehicle_id': _vehicleId, 'from': from, 'to': to}),
+    final range = insightRange(_period, now);
+    final from = range.from.toIso8601String().substring(0, 10);
+    final to = range.to.toIso8601String().substring(0, 10);
+    final tank = _history.where((h) => h['kind'] == 'fuel').isEmpty
+        ? 0.0
+        : ((_history.firstWhere((h) => h['kind'] == 'fuel')['liters'] as num?) ?? 0.0).toDouble();
+    final summaryFuture = _api!.data('insight.summary', {'vehicle_id': _vehicleId, 'from': from, 'to': to});
+    final estimateFuture = tank > 0
+        ? _api!.data('insight.estimate', {'vehicle_id': _vehicleId, 'tank_liters': tank, 'today': to})
+        : Future.value(null);
+    return FutureBuilder<List<dynamic>>(future: Future.wait([summaryFuture, estimateFuture]),
       builder: (context, snap) {
         if (snap.hasError) return Center(child: Text('${snap.error}'));
-        final d = snap.data as Map<String, dynamic>? ?? {};
+        final d = (snap.data?[0] as Map<String, dynamic>?) ?? {};
+        final est = snap.data?[1] as Map<String, dynamic>?;
+        final days = est == null ? null : (est['days_to_next_fill'] as num?)?.toDouble();
         return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
           const Text('Insight', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-          const Text('Ringkasan biaya dan penggunaan', style: TextStyle(color: Colors.grey)), const SizedBox(height: 20),
-          _stat('Total biaya bulan ini', _money(d['total_cost']), Icons.payments_outlined),
+          const Text('Ringkasan biaya dan penggunaan', style: TextStyle(color: Colors.grey)), const SizedBox(height: 12),
+          SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+            for (final p in InsightPeriod.values)
+              Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
+                label: Text(_periodLabel(p)), selected: _period == p,
+                onSelected: (_) => setState(() => _period = p))),
+          ])), const SizedBox(height: 8),
+          _stat('${range.label} — total biaya', _money(d['total_cost']), Icons.payments_outlined),
           _stat('Jarak', '${(d['distance_km'] as num?)?.toInt() ?? 0} km', Icons.route_outlined),
           _stat('Efisiensi', d['avg_km_per_liter'] == null ? '—' : '${(d['avg_km_per_liter'] as num).toStringAsFixed(1)} km/L', Icons.local_gas_station_outlined),
           _stat('Biaya per km', d['cost_per_km'] == null ? '—' : _money(d['cost_per_km']), Icons.savings_outlined),
+          _stat('Perkiraan isi berikutnya', nextFillText(days) ?? '—', Icons.local_gas_station_outlined),
         ]);
       });
   }
+
+  String _periodLabel(InsightPeriod p) => switch (p) {
+    InsightPeriod.minggu => 'Minggu',
+    InsightPeriod.bulan => 'Bulan',
+    InsightPeriod.tahun => 'Tahun',
+  };
 
   Widget _stat(String label, String value, IconData icon) => Card(margin: const EdgeInsets.only(bottom: 8),
     child: ListTile(leading: Icon(icon, color: const Color(0xFF1B4FD8)), title: Text(label, style: const TextStyle(color: Colors.grey)),
       trailing: Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18))));
 
+  void _manageVehicles() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VehicleManager(
+    vehicles: _vehicles, currentId: _vehicleId,
+    onRename: (id, nickname) async { await _api!.data('vehicle.rename', {'id': id, 'nickname': nickname}); await _refresh(); },
+    onRemove: (id) async { await _api!.data('vehicle.remove', {'id': id}); await _refresh(); },
+  )));
+
   Widget _settings() => ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
     const Text('Pengaturan', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)), const SizedBox(height: 20),
     Card(child: Column(children: [
-      ListTile(leading: const Icon(Icons.directions_car_outlined), title: const Text('Kendaraan'), trailing: const Icon(Icons.chevron_right), onTap: _openVehicleForm),
+      ListTile(leading: const Icon(Icons.directions_car_outlined), title: const Text('Kendaraan'), trailing: const Icon(Icons.chevron_right), onTap: _manageVehicles),
+    ListTile(leading: const Icon(Icons.add_circle_outline), title: const Text('Tambah kendaraan baru'), onTap: _openVehicleForm),
       ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
       ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'), subtitle: const Text('Unduh ZIP berisi semua catatan'), trailing: const Icon(Icons.chevron_right), onTap: _backup),
       ListTile(leading: const Icon(Icons.restore_outlined), title: const Text('Pulihkan data'), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
@@ -340,6 +374,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _backup() async {
+    final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
+      title: const Text('Cadangkan data'),
+      content: const Text(backupUnencryptedWarning),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Lanjut'))],
+    ));
+    if (ok != true) return;
     try {
       final dir = await PlatformEnv.dataDir();
       final b64 = await _api!.data('backup.export', {'attachments_dir': dir}) as String;

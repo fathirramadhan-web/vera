@@ -41,7 +41,10 @@ class _AttachmentSheetState extends State<AttachmentSheet> {
     final mime = mimeFor(src);
     if (mime == null) { setState(() => _error = 'Hanya JPG, PNG, atau PDF'); return; }
     final size = await File(src).length();
-    if (size <= 0 || size > maxAttachmentBytes) { setState(() => _error = 'Ukuran harus 1 byte–20 MB'); return; }
+    if (!attachmentOk(size, mime)) {
+      setState(() => _error = 'Ukuran maks ${mime == 'application/pdf' ? '15' : '10'} MB');
+      return;
+    }
     try {
       final dir = await getApplicationSupportDirectory();
       final dest = '${dir.path}/attachments/${DateTime.now().microsecondsSinceEpoch}-${src.split('/').last}';
@@ -70,7 +73,7 @@ class _AttachmentSheetState extends State<AttachmentSheet> {
     child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(20), children: [
       const Text('Lampiran', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
       const SizedBox(height: 4),
-      const Text('Simpan foto struk atau dokumen PDF. Maks 20 MB per file.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+      const Text('Simpan foto struk (maks 10 MB) atau dokumen PDF (maks 15 MB).', style: TextStyle(color: Colors.grey, fontSize: 13)),
       const SizedBox(height: 16),
       if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: const TextStyle(color: Colors.red))),
       for (final a in _items) Card(child: ListTile(

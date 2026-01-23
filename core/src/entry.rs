@@ -96,8 +96,9 @@ pub fn attachment_add(db: &Db, kind: &str, entry_id: i64, mime_type: &str, path:
     if !matches!(mime_type, "image/jpeg" | "image/png" | "application/pdf") {
         return Err(Error::Invalid("tipe lampiran harus JPG, PNG, atau PDF".into()));
     }
-    if size_bytes <= 0 || size_bytes > 20 * 1024 * 1024 {
-        return Err(Error::Invalid("ukuran lampiran harus 1 byte–20 MB".into()));
+    let limit = if mime_type == "application/pdf" { 15 } else { 10 } * 1024 * 1024;
+    if size_bytes <= 0 || size_bytes > limit {
+        return Err(Error::Invalid(format!("ukuran lampiran harus 1 byte–{} MB", limit / (1024 * 1024))));
     }
     let conn = db.lock().unwrap();
     conn.execute(

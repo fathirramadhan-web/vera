@@ -14,4 +14,13 @@ String? mimeFor(String path) {
   return null;
 }
 
-const maxAttachmentBytes = 20 * 1024 * 1024;
+const int _photoMax = 10 * 1024 * 1024;
+const int _pdfMax = 15 * 1024 * 1024;
+
+/// Batas ukuran lampiran per MIME (spec §6/§4.9): foto 10 MB, PDF 15 MB.
+int maxAttachmentBytes(String mime) =>
+    mime == 'application/pdf' ? _pdfMax : _photoMax;
+
+/// Validasi ukuran: > 0 dan tidak melebihi batas untuk MIME tersebut.
+bool attachmentOk(int sizeBytes, String mime) =>
+    sizeBytes > 0 && sizeBytes <= maxAttachmentBytes(mime);

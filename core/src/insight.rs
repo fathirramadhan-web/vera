@@ -64,3 +64,47 @@ pub fn summary(db: &Db, vehicle_id: i64, from: &str, to: &str) -> Result<Insight
 }
 
 use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FillEstimate {
+    /// Jarak yang bisa ditempuh dengan liter tangki terakhir.
+    pub remaining_range_km: Option<f64>,
+    /// Perkiraan hari sampai isi berikutnya (sisa jarak / rata km harian).
+    pub days_to_next_fill: Option<f64>,
+}
+
+/// Rata-rata km harian dari pengisian pertama ke terakhir.
+/// `fills` berisi (tanggal, odometer). `None` bila < 2 isi atau rentang 0 hari.
+fn avg_daily_km(fills: &[(String, f64)]) -> Option<f64> {
+    let first = fills.first()?;
+    let last = fills.last()?;
+    let days = (parse_date(&last.0) - parse_date(&first.0)).num_days() as f64;
+    let km = last.1 - first.1;
+    if days <= 0.0 || km <= 0.0 { return None; }
+    Some(km / days)
+}
+
+fn parse_date(s: &str) -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(
+        s.get(0..4).and_then(|x| x.parse().ok()).unwrap_or(1970),
+        s.get(5..7).and_then(|x| x.parse().ok()).unwrap_or(1),
+        s.get(8..10).and_then(|x| x.parse().ok()).unwrap_or(1),
+    ).unwrap_or(chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap())
+}
+
+/// Estimasi jarak sisa & hari sampai isi berikutnya.
+/// `tank_liters` = liter pengisian terakhir; `today` = tanggal acuan.
+/// `remaining_range = tank_liters * avg_km_per_liter`,
+/// `days = remaining_range / avg_daily_km`.
+pub fn estimate_next_fill(db: &Db, vehicle_id: i64, tank_liters: f64, _today: &str) -> Result<FillEstimate> {
+    let fills: Vec<(String, f64)> = crate::fuel::fuel_history(db, vehicle_id)?
+        .into_iter().map(|(_, d, km, _, _)| (d, km)).collect();
+    let eff = avg_km_per_liter(db, vehicle_id)?;
+    let range = eff.map(|e| tank_liters * e);
+    let daily = avg_daily_km(&fills);
+    let days = match (range, daily) {
+        (Some(r), Some(d)) if d > 0.0 && r > 0.0 => Some(r / d),
+        _ => None,
+    };
+    Ok(FillEstimate { remaining_range_km: range, days_to_next_fill: days })
+}
