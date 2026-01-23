@@ -13,6 +13,7 @@ import 'theme.dart';
 import 'insight_rules.dart';
 import 'privacy_notices.dart';
 import 'vehicle_manager.dart';
+import 'export_rules.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -311,12 +312,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ListTile(leading: const Icon(Icons.directions_car_outlined), title: const Text('Kendaraan'), trailing: const Icon(Icons.chevron_right), onTap: _manageVehicles),
     ListTile(leading: const Icon(Icons.add_circle_outline), title: const Text('Tambah kendaraan baru'), onTap: _openVehicleForm),
       ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
+      ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('Ekspor CSV'), subtitle: const Text('Unduh riwayat sebagai CSV'), onTap: _exportCsv),
       ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'), subtitle: const Text('Unduh ZIP berisi semua catatan'), trailing: const Icon(Icons.chevron_right), onTap: _backup),
       ListTile(leading: const Icon(Icons.restore_outlined), title: const Text('Pulihkan data'), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
       ListTile(leading: const Icon(Icons.help_outline), title: const Text('Bantuan & privasi'), trailing: const Icon(Icons.chevron_right), onTap: _help),
       ListTile(leading: const Icon(Icons.delete_forever_outlined), title: const Text('Hapus semua data'), subtitle: const Text('Tidak bisa dibatalkan'), onTap: _wipe),
       ListTile(leading: Icon(widget.theme.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined), title: const Text('Tema gelap'), trailing: Switch(value: widget.theme.dark, onChanged: widget.theme.setDark)),
-      const ListTile(leading: Icon(Icons.info_outline), title: Text('VERA 0.1.0'), subtitle: Text('Vehicle Expense Reminder Assistant · offline-first')),
+      ListTile(leading: const Icon(Icons.info_outline), title: const Text('Tentang & lisensi'), subtitle: const Text('VERA 0.1.0 · MIT'), onTap: _about),
+      const ListTile(title: Text('Vehicle Expense Reminder Assistant · offline-first')),
     ])),
   ]);
 
@@ -391,6 +394,34 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
+
+  Future<void> _exportCsv() async {
+    try {
+      final dir = await PlatformEnv.dataDir();
+      final rows = _history.map((h) => <String, dynamic>{
+        'kind': h['kind'],
+        'date': h['date'],
+        'vehicle_id': h['vehicle']?['id'],
+        'amount': h['data']?['amount'],
+        'notes': h['data']?['notes'],
+      }).toList();
+      final path = '$dir/vera-riwayat-${DateTime.now().toIso8601String().substring(0, 10)}.csv';
+      await File(path).writeAsString(toCsv(rows));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('CSV tersimpan di $path')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  void _about() => showDialog<void>(context: context, builder: (_) => AlertDialog(
+    title: const Text('Tentang VERA'),
+    content: const SingleChildScrollView(child: Text(
+      'VERA 0.1.0 — Vehicle Expense Reminder Assistant.\n\n'
+      'Aplikasi pencatat BBM, odometer, servis, pajak, dokumen, dan pengingat. '
+      'Seluruh data disimpan lokal di perangkat (offline-first).\n\n'
+      'Lisensi: MIT. Dibangun dengan Flutter + Rust (SQLite via rusqlite).')),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup'))],
+  ));
 
   Future<void> _restore() async {
     final controller = TextEditingController();
