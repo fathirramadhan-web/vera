@@ -23,13 +23,13 @@ class ReminderNotifier {
     }
   }
 
-  Future<void> scheduleDaily(int id, String title, String body, {int hour = 8}) async {
+  Future<void> scheduleAt(int id, String title, String body, DateTime at) async {
     if (!_ready) return;
     await _plugin.zonedSchedule(
       id: id,
       title: title,
       body: body,
-      scheduledDate: _next(hour),
+      scheduledDate: tz.TZDateTime.from(at, tz.local),
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'vera_reminders', 'Pengingat VERA',
@@ -44,10 +44,10 @@ class ReminderNotifier {
     );
   }
 
-  /// Simpan daftar `id|judul` untuk BootReceiver Android (reschedule setelah reboot).
-  Future<void> persistBoot(List<(int, String)> items) async {
+  /// Simpan daftar `id|judul|epochMs` untuk BootReceiver Android.
+  Future<void> persistBoot(String encoded) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('vera_reminders', items.map((e) => '${e.$1}|${e.$2}').join('\n'));
+    await prefs.setString('vera_reminders', encoded);
   }
 
   Future<void> cancel(int id) async {
@@ -56,12 +56,5 @@ class ReminderNotifier {
 
   Future<void> cancelAll() async {
     if (_ready) await _plugin.cancelAll();
-  }
-
-  static tz.TZDateTime _next(int hour) {
-    final now = tz.TZDateTime.now(tz.local);
-    var at = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour);
-    if (at.isBefore(now)) at = at.add(const Duration(days: 1));
-    return at;
   }
 }

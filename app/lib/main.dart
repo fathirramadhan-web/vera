@@ -14,6 +14,8 @@ import 'insight_rules.dart';
 import 'privacy_notices.dart';
 import 'vehicle_manager.dart';
 import 'export_rules.dart';
+import 'backup_status.dart';
+import 'reminder_schedule.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   InsightPeriod _period = InsightPeriod.bulan;
   bool _loading = true;
+  DateTime? _lastBackup;
   String? _error;
 
   @override
@@ -95,6 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _vehicles = _list(await _api!.data('vehicle.list'));
       _history = _list(await _api!.data('history.list'));
       _reminders = _list(await _api!.data('reminder.list'));
+      await _loadBackupStatus();
       await _syncNotifications();
       if (_selected >= _vehicles.length) _selected = 0;
       setState(() { _loading = false; _error = null; });
@@ -103,19 +107,36 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Baca waktu cadangan terakhir dari file ZIP di dataDir.
+  Future<void> _loadBackupStatus() async {
+    try {
+      final dir = Directory(await PlatformEnv.dataDir());
+      final zips = dir.listSync().whereType<File>()
+          .where((f) => f.path.endsWith('.zip') && f.path.contains('vera-backup'));
+      DateTime? latest;
+      for (final f in zips) {
+        final t = f.statSync().modified;
+        if (latest == null || t.isAfter(latest)) latest = t;
+      }
+      _lastBackup = latest;
+    } catch (_) { _lastBackup = null; }
+  }
+
   /// Jadwalkan ulang pengingat yang belum selesai; batalkan yang selesai.
   Future<void> _syncNotifications() async {
     await _notifier.cancelAll();
-    final boot = <(int, String)>[];
+    final boot = <(int, String, DateTime)>[];
     for (final row in _reminders) {
       final r = row['reminder'] as Map<String, dynamic>;
       final id = (r['id'] as num).toInt();
       if (r['completed_at'] != null) continue;
       final title = '${r['title']}';
-      await _notifier.scheduleDaily(id, 'VERA: $title', 'Cek catatan kendaraanmu di VERA.');
-      boot.add((id, title));
+      final due = r['due_date'] == null ? null : DateTime.tryParse('${r['due_date']}');
+      final run = nextRun(DateTime.now(), due);
+      await _notifier.scheduleAt(id, 'VERA: $title', 'Cek catatan kendaraanmu di VERA.', run);
+      boot.add((id, title, run));
     }
-    await _notifier.persistBoot(boot);
+    await _notifier.persistBoot(boot.map((e) => encodeBootReminder(e.$1, e.$2, e.$3)).join('\n'));
   }
 
   Future<void> _toggleReminder(Map<String, dynamic> row) async {
@@ -156,12 +177,27 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => VehicleForm(onSaved: _refresh)));
   }
 
+  Future<void> _pickVehicle() async {
+    final i = await showModalBottomSheet<int>(context: context, builder: (_) => SafeArea(child: ListView(children: [
+      const Padding(padding: EdgeInsets.all(16), child: Text('Pilih kendaraan', style: TextStyle(fontWeight: FontWeight.bold))),
+      for (var n = 0; n < _vehicles.length; n++)
+        ListTile(leading: Icon(n == _selected ? Icons.check_circle : Icons.radio_button_unchecked),
+          title: Text(_name(_vehicles[n])),
+          subtitle: Text('${_vehicles[n]['brand']} ${_vehicles[n]['model']}'),
+          onTap: () => Navigator.pop(context, n)),
+    ])));
+    if (i != null && i != _selected) setState(() => _selected = i);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('VERA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12, color: Color(0xFF1B4FD8))),
-        Text(_current == null ? 'Kendaraanmu, terawat.' : 'Halo, ${_name(_current!)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+        InkWell(onTap: _vehicles.isEmpty ? null : _pickVehicle, child: Row(children: [
+          Text(_current == null ? 'Kendaraanmu, terawat.' : 'Halo, ${_name(_current!)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          if (_vehicles.length > 1) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.arrow_drop_down)),
+        ])),
       ]), actions: [IconButton(onPressed: () => widget.theme.setDark(!widget.theme.dark), icon: Icon(widget.theme.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined))]),
       floatingActionButton: FloatingActionButton(
         onPressed: () => showModalBottomSheet(context: context, builder: (_) => AddSheet(onSelect: _openForm)),
@@ -313,7 +349,8 @@ class _HomeScreenState extends State<HomeScreen> {
     ListTile(leading: const Icon(Icons.add_circle_outline), title: const Text('Tambah kendaraan baru'), onTap: _openVehicleForm),
       ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
       ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('Ekspor CSV'), subtitle: const Text('Unduh riwayat sebagai CSV'), onTap: _exportCsv),
-      ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'), subtitle: const Text('Unduh ZIP berisi semua catatan'), trailing: const Icon(Icons.chevron_right), onTap: _backup),
+      ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'),
+        subtitle: Text(formatBackupStatus(_lastBackup)), trailing: const Icon(Icons.chevron_right), onTap: _backup),
       ListTile(leading: const Icon(Icons.restore_outlined), title: const Text('Pulihkan data'), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
       ListTile(leading: const Icon(Icons.help_outline), title: const Text('Bantuan & privasi'), trailing: const Icon(Icons.chevron_right), onTap: _help),
       ListTile(leading: const Icon(Icons.delete_forever_outlined), title: const Text('Hapus semua data'), subtitle: const Text('Tidak bisa dibatalkan'), onTap: _wipe),
@@ -389,6 +426,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final b64 = await _api!.data('backup.export', {'attachments_dir': dir}) as String;
       final path = '$dir/vera-backup-${DateTime.now().toIso8601String().substring(0, 10)}.zip';
       await File(path).writeAsBytes(base64Decode(b64));
+      await _loadBackupStatus();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cadangan tersimpan di $path')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));

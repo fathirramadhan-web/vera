@@ -9,19 +9,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import java.util.Calendar
 
 /**
  * Menjadwalkan ulang pengingat harian setelah reboot, pembaruan aplikasi,
  * atau perubahan waktu/zona waktu. Jadwal disimpan di SharedPreferences
- * oleh side Dart (`vera_reminders`), berisi daftar `id|judul` dipisah `\n`.
+ * oleh side Dart (`vera_reminders`), berisi daftar `id|judul|epochMs` dipisah `\n`.
  */
 class BootReceiver : BroadcastReceiver() {
     companion object {
         const val CHANNEL_ID = "vera_reminders"
         const val PREFS = "FlutterSharedPreferences"
         const val KEY_REMINDERS = "flutter.vera_reminders"
-        const val REMINDER_HOUR = 8
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -41,13 +39,17 @@ class BootReceiver : BroadcastReceiver() {
             if (line.isBlank()) continue
             val sep = line.indexOf('|')
             if (sep < 0) continue
+            val rest = line.substring(sep + 1)
+            val last = rest.lastIndexOf('|')
+            if (last < 0) continue
             val id = line.substring(0, sep).toIntOrNull() ?: continue
-            val title = line.substring(sep + 1)
-            schedule(context, manager, id, title)
+            val title = rest.substring(0, last)
+            val at = rest.substring(last + 1).toLongOrNull() ?: continue
+            schedule(context, manager, id, title, at)
         }
     }
 
-    private fun schedule(context: Context, manager: AlarmManager, id: Int, title: String) {
+    private fun schedule(context: Context, manager: AlarmManager, id: Int, title: String, at: Long) {
         val channel = NotificationChannel(CHANNEL_ID, "Pengingat VERA", NotificationManager.IMPORTANCE_DEFAULT)
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
 
@@ -59,14 +61,9 @@ class BootReceiver : BroadcastReceiver() {
         val showPending = PendingIntent.getBroadcast(
             context, id, show, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, REMINDER_HOUR)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
-        }
-        manager.setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.timeInMillis,
-            AlarmManager.INTERVAL_DAY, showPending)
+        val whenMs = if (at > System.currentTimeMillis()) at
+                     else System.currentTimeMillis() + 24 * 60 * 60 * 1000L
+        manager.set(AlarmManager.RTC_WAKEUP, whenMs, showPending)
     }
 }
 
