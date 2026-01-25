@@ -17,6 +17,7 @@ pub mod insight;
 pub mod backup;
 pub mod capi;
 pub mod ffi;
+pub mod account;
 
 pub use schema::SCHEMA;
 

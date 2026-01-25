@@ -1,4 +1,4 @@
-package com.example.vera
+package id.web.vera
 
 import android.app.AlarmManager
 import android.app.Notification

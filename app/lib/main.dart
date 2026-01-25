@@ -16,6 +16,9 @@ import 'vehicle_manager.dart';
 import 'export_rules.dart';
 import 'backup_status.dart';
 import 'reminder_schedule.dart';
+import 'google_auth.dart';
+import 'account_store.dart';
+import 'onboarding.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -69,6 +72,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   CoreApi? _api;
+  final GoogleAuth _auth = GoogleAuth();
+  StoredAccount? _account;
   final _notifier = ReminderNotifier();
   List<Map<String, dynamic>> _vehicles = [];
   List<Map<String, dynamic>> _history = [];
@@ -87,7 +92,10 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       _api = CoreApi('${await PlatformEnv.dataDir()}/vera.db');
       await _notifier.init();
+      await _auth.restore();
+      _account = loadAccount(_api!);
       await _refresh();
+      if (mounted) await showOnboardingIfNeeded(context, onGoogleSignIn: _signInGoogle);
     } catch (e) {
       setState(() { _error = '$e'; _loading = false; });
     }
@@ -156,6 +164,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
   int? get _vehicleId => _vehicles.isEmpty ? null : (_vehicles[_selected]['id'] as num).toInt();
   Map<String, dynamic>? get _current => _vehicles.isEmpty ? null : _vehicles[_selected];
+
+  Future<void> _signInGoogle() async {
+    try {
+      final profile = await _auth.signIn();
+      if (profile == null) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Masuk dibatalkan')));
+        return;
+      }
+      setState(() => _account = saveAccount(_api!, profile));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Halo, ${profile.displayName}')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal masuk: $e')));
+    }
+  }
+
+  Future<void> _signOutGoogle() async {
+    await _auth.signOut();
+    clearAccount(_api!);
+    setState(() => _account = null);
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sudah keluar')));
+  }
 
   Future<void> _openForm(String kind) async {
     if (_current == null && kind != 'reminder') {
@@ -352,6 +381,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'),
         subtitle: Text(formatBackupStatus(_lastBackup)), trailing: const Icon(Icons.chevron_right), onTap: _backup),
       ListTile(leading: const Icon(Icons.restore_outlined), title: const Text('Pulihkan data'), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
+      ListTile(leading: const Icon(Icons.account_circle_outlined), title: Text(_account == null ? 'Masuk dengan Google' : 'Akun Google'),
+      subtitle: Text(_account == null ? 'Opsional · sinkron riwayat antar perangkat' : '${_account!.displayName} · ${_account!.email}'),
+      trailing: _account == null ? const Icon(Icons.login) : const Icon(Icons.logout),
+      onTap: _account == null ? _signInGoogle : _signOutGoogle),
       ListTile(leading: const Icon(Icons.help_outline), title: const Text('Bantuan & privasi'), trailing: const Icon(Icons.chevron_right), onTap: _help),
       ListTile(leading: const Icon(Icons.delete_forever_outlined), title: const Text('Hapus semua data'), subtitle: const Text('Tidak bisa dibatalkan'), onTap: _wipe),
       ListTile(leading: Icon(widget.theme.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined), title: const Text('Tema gelap'), trailing: Switch(value: widget.theme.dark, onChanged: widget.theme.setDark)),

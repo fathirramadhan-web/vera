@@ -1,7 +1,7 @@
 //! Jembatan JSON in-process untuk Flutter/Dart via dart:ffi.
 //! Dart kirim UTF-8 JSON, terima UTF-8 JSON `{ok, data|error}`.
 
-use crate::{backup, entry, fuel, insight, maintenance, model::*, reminder, vehicle, Db, Result};
+use crate::{account, backup, entry, fuel, insight, maintenance, model::*, reminder, vehicle, Db, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -193,6 +193,12 @@ pub fn call(handle: usize, method: &str, args: &str) -> String {
                 let today = a.today.unwrap_or_else(|| crate::now()[..10].into());
                 Ok(ok(insight::estimate_next_fill(db, a.vehicle_id, a.tank_liters, &today)?))
             }
+            "account.get" => Ok(ok(account::get(db)?)),
+            "account.save" => {
+                let a: account::NewAccount = parse(args)?;
+                Ok(ok(account::save(db, a)?))
+            }
+            "account.clear" => Ok(ok(account::clear(db)?)),
             "backup.export" => {
                 #[derive(serde::Deserialize, Default)]
                 struct A { attachments_dir: Option<String> }
