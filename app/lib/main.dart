@@ -19,6 +19,8 @@ import 'reminder_schedule.dart';
 import 'google_auth.dart';
 import 'account_store.dart';
 import 'onboarding.dart';
+import 'entitlement.dart';
+import 'entitlement_store.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,6 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
   CoreApi? _api;
   final GoogleAuth _auth = GoogleAuth();
   StoredAccount? _account;
+  Entitlement? _entitlement;
   final _notifier = ReminderNotifier();
   List<Map<String, dynamic>> _vehicles = [];
   List<Map<String, dynamic>> _history = [];
@@ -94,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await _notifier.init();
       await _auth.restore();
       _account = loadAccount(_api!);
+      _entitlement = loadEntitlement(_api!);
       await _refresh();
       if (mounted) await showOnboardingIfNeeded(context, onGoogleSignIn: _signInGoogle);
     } catch (e) {
@@ -164,6 +168,37 @@ class _HomeScreenState extends State<HomeScreen> {
 
   int? get _vehicleId => _vehicles.isEmpty ? null : (_vehicles[_selected]['id'] as num).toInt();
   Map<String, dynamic>? get _current => _vehicles.isEmpty ? null : _vehicles[_selected];
+
+  String get _subscriptionText {
+    final e = _entitlement;
+    if (e == null || !e.isActive) return 'Belum aktif · premium buka chat AI';
+    if (e.plan == 'lifetime') return 'Lifetime · aktif';
+    if (e.plan == 'trial') return 'Trial · aktif${e.expiresAt == null ? '' : ' s/d ${_fmtDate(e.expiresAt!)}'}';
+    return 'Tahunan · aktif${e.expiresAt == null ? '' : ' s/d ${_fmtDate(e.expiresAt!)}'}';
+  }
+
+  String _fmtDate(DateTime d) =>
+      '${d.day}/${d.month}/${d.year}';
+
+  Future<void> _openSubscription() async {
+    await showModalBottomSheet<void>(context: context, builder: (_) => SafeArea(
+      child: Padding(padding: const EdgeInsets.all(16), child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Langganan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(_subscriptionText),
+          const SizedBox(height: 8),
+          const Text('Pembelian diproses lewat Play Billing dan diverifikasi server.',
+              style: TextStyle(color: Colors.grey)),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => Navigator.pop(context),
+            child: const Text('Tutup')),
+        ],
+      )),
+    ));
+  }
 
   Future<void> _signInGoogle() async {
     try {
@@ -386,6 +421,9 @@ class _HomeScreenState extends State<HomeScreen> {
       trailing: _account == null ? const Icon(Icons.login) : const Icon(Icons.logout),
       onTap: _account == null ? _signInGoogle : _signOutGoogle),
       ListTile(leading: const Icon(Icons.help_outline), title: const Text('Bantuan & privasi'), trailing: const Icon(Icons.chevron_right), onTap: _help),
+      ListTile(leading: const Icon(Icons.workspace_premium_outlined), title: const Text('Langganan'),
+      subtitle: Text(_subscriptionText),
+      trailing: const Icon(Icons.chevron_right), onTap: _openSubscription),
       ListTile(leading: const Icon(Icons.delete_forever_outlined), title: const Text('Hapus semua data'), subtitle: const Text('Tidak bisa dibatalkan'), onTap: _wipe),
       ListTile(leading: Icon(widget.theme.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined), title: const Text('Tema gelap'), trailing: Switch(value: widget.theme.dark, onChanged: widget.theme.setDark)),
       ListTile(leading: const Icon(Icons.info_outline), title: const Text('Tentang & lisensi'), subtitle: const Text('VERA 0.1.0 · MIT'), onTap: _about),
