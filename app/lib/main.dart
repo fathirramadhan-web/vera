@@ -5,7 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'core_api.dart';
 import 'catalog.dart';
 import 'notifier.dart';
-import 'otto_page.dart';
+import 'motto_page.dart';
 import 'scan_page.dart';
 import 'history_page.dart';
 import 'attachment_sheet.dart';
@@ -231,8 +231,8 @@ class _HomeScreenState extends State<HomeScreen> {
     )));
   }
 
-  Future<void> _openOtto() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => OttoPage(
+  Future<void> _openMoto() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MotoPage(
       history: _history, vehicles: _vehicles,
     )));
   }
@@ -308,10 +308,10 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 6), Text(q.$4, style: const TextStyle(fontSize: 12)),
         ])))).toList()),
       const SizedBox(height: 16),
-      Card(child: InkWell(onTap: _openOtto, borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
+      Card(child: InkWell(onTap: _openMoto, borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
         const CircleAvatar(radius: 28, backgroundColor: Color(0xFFE8F0FE), child: Icon(Icons.smart_toy_outlined, size: 30, color: Color(0xFF1B4FD8))),
         const SizedBox(width: 16), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Tanya Otto', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text('Tanya Motto', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 4), Text('Jawaban dari catatanmu, lengkap dengan sumber.', style: const TextStyle(color: Colors.grey, fontSize: 13)),
         ])), const Icon(Icons.chevron_right),
       ])))),
@@ -446,7 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Text('Privasi', style: TextStyle(fontWeight: FontWeight.bold)),
         SizedBox(height: 6),
         Text('Semua catatan disimpan di perangkatmu. VERA tidak mengirim data ke server. '
-             'Otto menjawab hanya dari riwayat lokal dan menyertakan sumbernya. '
+             'Motto menjawab hanya dari riwayat lokal dan menyertakan sumbernya. '
              'Cadangan ZIP dibuat olehmu dan tidak diunggah otomatis.'),
         SizedBox(height: 16),
         Text('Lisensi', style: TextStyle(fontWeight: FontWeight.bold)),

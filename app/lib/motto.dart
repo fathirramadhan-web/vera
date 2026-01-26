@@ -1,7 +1,7 @@
-/// Asisten lokal "Otto". Tidak memakai AI/jaringan: menjawab Pertanyaan
+/// Asisten lokal "Motto". Tidak memakai AI/jaringan: menjawab Pertanyaan
 /// berdasarkan data yang sudah ada di perangkat, dengan sitasi ke baris
 /// riwayat sehingga jawaban bisa diverifikasi manual.
-class Otto {
+class Motto {
   /// `rows` adalah hasil `history.list` (field id, kind, date, amount, title).
   static Answer answer(String question, List<Map<String, dynamic>> rows,
       {int? vehicleId}) {

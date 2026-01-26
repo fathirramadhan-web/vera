@@ -132,7 +132,7 @@ pub fn attachment_remove(db: &Db, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Hapus data pengguna; katalog master tetap agar referensi valid.
+/// Hapus data pengguna; katalog master tetap agar data valid.
 pub fn wipe(db: &Db) -> Result<()> {
     let mut conn = db.lock().unwrap();
     let tx = conn.transaction()?;

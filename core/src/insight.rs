@@ -14,7 +14,7 @@ pub struct Insight {
 }
 
 /// Interval efisiensi: dari pengisian ke-1 sampai pengisian berikutnya.
-/// Interval mundur dikecualikan; arahkan perhitungan seperti referensi.
+/// Interval mundur dikecualikan dari perhitungan.
 pub fn avg_km_per_liter(db: &Db, vehicle_id: i64) -> Result<Option<f64>> {
     let rows = crate::fuel::fuel_history(db, vehicle_id)?;
     if rows.len() < 2 { return Ok(None); }

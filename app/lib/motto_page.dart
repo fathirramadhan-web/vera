@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
-import 'otto.dart';
+import 'motto.dart';
 
-class OttoPage extends StatefulWidget {
+class MotoPage extends StatefulWidget {
   final List<Map<String, dynamic>> history;
   final List<Map<String, dynamic>> vehicles;
-  const OttoPage({super.key, required this.history, required this.vehicles});
+  const MotoPage({super.key, required this.history, required this.vehicles});
 
   @override
-  State<OttoPage> createState() => _OttoPageState();
+  State<MotoPage> createState() => _MotoPageState();
 }
 
-class _OttoPageState extends State<OttoPage> {
+class _MotoPageState extends State<MotoPage> {
   final _input = TextEditingController();
   final _messages = <({String text, List<String> sources})>[];
   int? _vehicle;
@@ -18,7 +18,7 @@ class _OttoPageState extends State<OttoPage> {
   void _send() {
     final q = _input.text.trim();
     if (q.isEmpty) return;
-    final a = Otto.answer(q, widget.history, vehicleId: _vehicle);
+    final a = Motto.answer(q, widget.history, vehicleId: _vehicle);
     setState(() {
       _messages.add((text: q, sources: const []));
       _messages.add((text: a.text, sources: a.sources));
@@ -28,7 +28,7 @@ class _OttoPageState extends State<OttoPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Tanya Otto')),
+    appBar: AppBar(title: const Text('Tanya Motto')),
     body: Column(children: [
       Padding(padding: const EdgeInsets.all(12), child: DropdownButtonFormField<int?>(
         initialValue: _vehicle,
@@ -43,7 +43,7 @@ class _OttoPageState extends State<OttoPage> {
       )),
       Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
         const Card(child: Padding(padding: EdgeInsets.all(16), child: Text(
-          'Otto menjawab dari catatan di perangkatmu. Setiap angka menyertakan '
+          'Motto menjawab dari catatan di perangkatmu. Setiap angka menyertakan '
           'sumber Riwayat agar bisa diperiksa. Tidak mengubah data otomatis.'))),
         ..._messages.map(_bubble),
       ])),

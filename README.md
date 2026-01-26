@@ -2,8 +2,8 @@
 
 **V**ehicle · **E**xpense · **R**eminder · **A**ssistant
 
-Asisten kendaraan offline-first berbasis Rust, diimplementasikan ulang dari
-spesifikasi hasil analisis statis aplikasi referensi v1.1.0. Seluruh data tersimpan lokal.
+Asisten kendaraan offline-first berbasis Rust, dibangun dari
+spesifikasi v1.1.0. Seluruh data tersimpan lokal.
 
 ## Arsitektur
 

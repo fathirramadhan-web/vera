@@ -33,7 +33,7 @@ REA `identify_flutter_build` pada `split_config.arm64_v8a.apk`:
   `/maintenance/categories`, `/maintenance/schedules`, `/expenses/add`,
   `/tax/:id/edit`, `/documents/add`, `/odometer/:id/edit`, `/scan/guide`,
   `/scan/receipt`, `/settings/backup-restore`, `/settings/lifetime`
-- Otto: 3 status draft `collecting` / `awaiting_confirmation` / `committed`;
+- Motto: 3 status draft `collecting` / `awaiting_confirmation` / `committed`;
   session punya `epoch` + `garage_generation`; pesan punya `reply_to`,
   `status=pending|interrupted`; kuota 1x per pertanyaan termasuk retry;
   saran pertanyaan dibuat on-device; membuka sumber tidak pakai kuota.
@@ -53,10 +53,10 @@ REA `identify_flutter_build` pada `split_config.arm64_v8a.apk`:
 ## 1. Tujuan produk
 
 Aplikasi asisten kendaraan pribadi untuk pemilik mobil/motor, terutama Indonesia.
-Semua catatan kendaraan tersimpan lokal. Otto (maskot AI) membantu menjawab dari
+Semua catatan kendaraan tersimpan lokal. Motto (maskot AI) membantu menjawab dari
 catatan, membaca struk, dan mengingatkan servis/pajak/dokumen.
 
-Tagline: **"Catat, rawat, berangkat bareng Otto."**
+Tagline: **"Catat, rawat, berangkat bareng Motto."**
 
 ## 2. Desain visual (teramati)
 
@@ -91,7 +91,7 @@ Tagline: **"Catat, rawat, berangkat bareng Otto."**
 
 ### Mascot
 
-Otto = robot 3D kawaii biru, badan bulat, antena seperti telinga, visor hitam
+Motto = robot 3D kawaii biru, badan bulat, antena seperti telinga, visor hitam
 mengilap, mata cyan, pipi pink, lampu kuning, gauge di perut, satu roda.
 15 ekspresi/pose siap pakai.
 
@@ -117,8 +117,8 @@ Beranda:
 │ └──────┴──────┴──────┴──────┘     │
 │                                    │
 │ Ada yang mau ditanyain?           │
-│ Otto jawab dari catatanmu.        │
-│ [Tanya Otto]             [Otto]   │
+│ Motto jawab dari catatanmu.        │
+│ [Tanya Motto]             [Motto]   │
 │                                    │
 │      +                             │
 │ [Beranda] [Riwayat] [Insight] [⚙]  │
@@ -132,7 +132,7 @@ untuk BBM, Odometer, Perawatan, Pengeluaran, Pajak, Dokumen.
 
 ### 4.1 Onboarding / login (desain usulan)
 
-- Splash dengan Otto + logo, brand royal blue.
+- Splash dengan Motto + logo, brand royal blue.
 - 2–3 halaman pengenalan fitur (asli memakai 8 marketing slide).
 - Login Google opsional; tombol "Lewati" tetap.
 - Pilih kendaraan pertama dari katalog mobil/motor.
@@ -144,7 +144,7 @@ untuk BBM, Odometer, Perawatan, Pengeluaran, Pajak, Dokumen.
 - Reminder card paling dekat, CTA ke form servis/pajak/dokumen terkait.
 - Ringkasan odometer terakhir.
 - Quick menu 2×4 dengan ikon berwarna.
-- Promo Tanya Otto.
+- Promo Tanya Motto.
 - Bottom nav + FAB.
 
 ### 4.3 Garasi (multi-vehicle)
@@ -227,7 +227,7 @@ Riwayat BBM:
 
 Tampilan teramati:
 - Header `Pengingat`.
-- Bubble Otto: jumlah perlu tindakan + saran terdekat.
+- Bubble Motto: jumlah perlu tindakan + saran terdekat.
 - Filter kendaraan.
 - Tab pill `Semua 3` / `Perlu tindakan 2` / `Selesai 1`.
 - Card: ikon, judul, jenis+deadline, kendaraan, badge sisa hari, aksi.
@@ -243,7 +243,7 @@ Aturan usulan:
 
 - Tab bulan + total per bulan.
 - Filter kendaraan & jenis.
-- Bubble ringkasan Otto (jumlah catatan, pengeluaran terbesar).
+- Bubble ringkasan Motto (jumlah catatan, pengeluaran terbesar).
 - Timeline: ikon, judul, detail tanggal/odometer, nominal atau delta km,
   chip kendaraan.
 - Tap card → detail; edit/hapus sesuai tipe.
@@ -255,7 +255,7 @@ Teramati:
 - Header `Insight` + subtitle `Ringkasan biaya dan penggunaan`.
 - Vehicle selector.
 - Tabs Minggu / Bulan / Tahun / Custom.
-- Bubble Otto ringkasan.
+- Bubble Motto ringkasan.
 - Kartu Jarak tempuh, Konsumsi BBM, Pengeluaran + tren vs periode lalu.
 - Kartu BBM: estimasi sisa jarak, rata-rata km/L, progress bar,
   perkiraan isi berikutnya (hari), line chart tren efisiensi W1–W5.
@@ -268,14 +268,14 @@ costPerKm = totalExpense / distance
 nextFillEstimate = remainingRange / avgDailyDistance
 ```
 
-### 4.13 Tanya Otto (chat)
+### 4.13 Tanya Motto (chat)
 
 Teramati:
-- Header avatar Otto, `Tanya Otto`, subtitle.
-- Bubble user gelap rata kanan; bubble Otto putih rata kiri.
+- Header avatar Motto, `Tanya Motto`, subtitle.
+- Bubble user gelap rata kanan; bubble Motto putih rata kiri.
 - Kartu sitasi `Lihat sumber` + jumlah catatan + chevron.
 - Input `Tanya atau ceritakan yang mau dicatat...`, tombol kirim bulat gelap.
-- Footer `Tanyain apapun soal kendaraanmu ke Otto.`
+- Footer `Tanyain apapun soal kendaraanmu ke Motto.`
 
 Kontrak usulan (backend terpisah, jangan tiru kredensial original):
 - `POST /v1/assistant` (endpoint asli teramati; kontrak usulan di bawah).
@@ -448,7 +448,7 @@ remaining_range  = total_liters * avg_km_per_litre - (odometer_now - last_full_o
 - [ ] CRUD pengingat date/odometer + notifikasi + reboot receiver
 - [ ] Riwayat gabungan + filter bulan/kendaraan/jenis
 - [ ] Insight 4 periode + kartu + chart + estimasi isi
-- [ ] Tanya Otto dengan sitasi + form suggestion + history/draft/quota
+- [ ] Tanya Motto dengan sitasi + form suggestion + history/draft/quota
 - [ ] Scan struk crop + prefill + konfirmasi
 - [ ] QR scan on-device
 - [ ] Backup ZIP + warning + exclude list
