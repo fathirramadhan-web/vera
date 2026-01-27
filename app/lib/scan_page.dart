@@ -1,7 +1,11 @@
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:path_provider/path_provider.dart';
+import 'receipt_crop_page.dart';
 import 'receipt_parser.dart';
 
 /// Pemindai dua mode: QR (langsung dari kamera) dan struk (foto → OCR lokal).
@@ -42,9 +46,17 @@ class _ScanPageState extends State<ScanPage> with SingleTickerProviderStateMixin
     final picker = ImagePicker();
     final x = await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
     if (x == null) return;
+    if (!mounted) return;
+    final bytes = await File(x.path).readAsBytes();
+    final cropped = await Navigator.of(context).push<Uint8List>(MaterialPageRoute(
+      builder: (_) => ReceiptCropPage(imageBytes: bytes, onCropped: (b) => Navigator.of(context).pop(b))));
+    if (cropped == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final text = (await _recognizer.processImage(InputImage.fromFilePath(x.path))).text;
+      final dir = await getTemporaryDirectory();
+      final tmp = File('${dir.path}/vera-crop-${DateTime.now().millisecondsSinceEpoch}.png');
+      await tmp.writeAsBytes(cropped);
+      final text = (await _recognizer.processImage(InputImage.fromFilePath(tmp.path))).text;
       _use(text, ReceiptParser.receiptPrefill(text));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal membaca struk: $e')));
