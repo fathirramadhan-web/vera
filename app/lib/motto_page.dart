@@ -1,21 +1,44 @@
 import 'package:flutter/material.dart';
 import 'motto.dart';
+import 'assistant_store.dart';
 
-class MotoPage extends StatefulWidget {
+class MottoPage extends StatefulWidget {
   final List<Map<String, dynamic>> history;
   final List<Map<String, dynamic>> vehicles;
-  const MotoPage({super.key, required this.history, required this.vehicles});
+  const MottoPage({super.key, required this.history, required this.vehicles});
 
   @override
-  State<MotoPage> createState() => _MotoPageState();
+  State<MottoPage> createState() => _MottoPageState();
 }
 
-class _MotoPageState extends State<MotoPage> {
+class _MottoPageState extends State<MottoPage> {
   final _input = TextEditingController();
   final _messages = <({String text, List<String> sources})>[];
+  List<String> _suggestions = const [];
   int? _vehicle;
 
-  void _send() {
+  @override
+  void initState() {
+    super.initState();
+    _loadSaved();
+  }
+
+  Future<void> _loadSaved() async {
+    final draft = await AssistantStore.loadDraft();
+    final suggestions = await AssistantStore.suggestions();
+    final last = await AssistantStore.loadLastChat();
+    if (!mounted) return;
+    setState(() {
+      if (draft != null) _input.text = draft;
+      _suggestions = suggestions;
+      for (final m in last) {
+        _messages.add((text: m['q']!, sources: const []));
+        _messages.add((text: m['a']!, sources: const []));
+      }
+    });
+  }
+
+  Future<void> _send() async {
     final q = _input.text.trim();
     if (q.isEmpty) return;
     final a = Motto.answer(q, widget.history, vehicleId: _vehicle);
@@ -24,6 +47,19 @@ class _MotoPageState extends State<MotoPage> {
       _messages.add((text: a.text, sources: a.sources));
       _input.clear();
     });
+    await AssistantStore.saveDraft('');
+    final s = await AssistantStore.addSuggestion(q);
+    if (!mounted) return;
+    setState(() => _suggestions = s);
+    await AssistantStore.saveLastChat([
+      for (var i = 0; i < _messages.length; i += 2)
+        {'q': _messages[i].text, 'a': _messages[i + 1].text},
+    ]);
+  }
+
+  Future<void> _onChangedDraft(String v) async {
+    await AssistantStore.saveDraft(v);
+    setState(() {}); // refresh tombol saran (draft berubah)
   }
 
   @override
@@ -47,9 +83,19 @@ class _MotoPageState extends State<MotoPage> {
           'sumber Riwayat agar bisa diperiksa. Tidak mengubah data otomatis.'))),
         ..._messages.map(_bubble),
       ])),
+      if (_suggestions.isNotEmpty) Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Wrap(spacing: 8, children: [
+          for (final s in _suggestions) ActionChip(
+            label: Text(s, style: const TextStyle(fontSize: 12)),
+            onPressed: () { _input.text = s; _send(); },
+          ),
+        ]),
+      ),
       SafeArea(child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
         Expanded(child: TextField(controller: _input, decoration: const InputDecoration(
           hintText: 'Contoh: berapa pengeluaran BBM?', border: OutlineInputBorder()),
+          onChanged: _onChangedDraft,
           onSubmitted: (_) => _send())),
         IconButton.filled(onPressed: _send, icon: const Icon(Icons.send)),
       ]))),

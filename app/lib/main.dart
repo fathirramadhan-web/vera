@@ -232,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openMoto() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MotoPage(
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MottoPage(
       history: _history, vehicles: _vehicles,
     )));
   }

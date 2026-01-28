@@ -48,6 +48,7 @@ class _ScanPageState extends State<ScanPage> with SingleTickerProviderStateMixin
     if (x == null) return;
     if (!mounted) return;
     final bytes = await File(x.path).readAsBytes();
+    if (!mounted) return;
     final cropped = await Navigator.of(context).push<Uint8List>(MaterialPageRoute(
       builder: (_) => ReceiptCropPage(imageBytes: bytes, onCropped: (b) => Navigator.of(context).pop(b))));
     if (cropped == null || !mounted) return;
