@@ -15,6 +15,7 @@ import 'privacy_notices.dart';
 import 'vehicle_manager.dart';
 import 'export_rules.dart';
 import 'backup_status.dart';
+import 'debug_log.dart';
 import 'reminder_schedule.dart';
 import 'google_auth.dart';
 import 'account_store.dart';
@@ -420,6 +421,8 @@ class _HomeScreenState extends State<HomeScreen> {
       subtitle: Text(_account == null ? 'Opsional · sinkron riwayat antar perangkat' : '${_account!.displayName} · ${_account!.email}'),
       trailing: _account == null ? const Icon(Icons.login) : const Icon(Icons.logout),
       onTap: _account == null ? _signInGoogle : _signOutGoogle),
+      ListTile(leading: const Icon(Icons.bug_report_outlined), title: const Text('Ekspor log debug'),
+        subtitle: const Text('Simpan log diagnostik ke file'), onTap: _exportDebugLog),
       ListTile(leading: const Icon(Icons.help_outline), title: const Text('Bantuan & privasi'), trailing: const Icon(Icons.chevron_right), onTap: _help),
       ListTile(leading: const Icon(Icons.workspace_premium_outlined), title: const Text('Langganan'),
       subtitle: Text(_subscriptionText),
@@ -502,6 +505,15 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
+  }
+
+  final DebugLog _debugLog = DebugLog();
+
+  Future<void> _exportDebugLog() async {
+    _debugLog.add('info', 'Pengguna mengekspor log debug');
+    final f = await _debugLog.exportToFile();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Log tersimpan: ${f.path}')));
   }
 
   Future<void> _exportCsv() async {
