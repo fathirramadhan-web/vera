@@ -16,6 +16,7 @@ import 'vehicle_manager.dart';
 import 'export_rules.dart';
 import 'backup_status.dart';
 import 'debug_log.dart';
+import 'locale_store.dart';
 import 'reminder_schedule.dart';
 import 'google_auth.dart';
 import 'account_store.dart';
@@ -36,14 +37,16 @@ class VeraApp extends StatefulWidget {
 
 class _VeraAppState extends State<VeraApp> {
   final _theme = ThemeController();
+  final _locale = LocaleController();
 
   @override
-  void initState() { super.initState(); _theme.load(); _theme.addListener(_onTheme); }
+  void initState() { super.initState(); _theme.load(); _theme.addListener(_onTheme);
+    _locale.load(); _locale.addListener(_onTheme); }
 
   void _onTheme() => setState(() {});
 
   @override
-  void dispose() { _theme.removeListener(_onTheme); _theme.dispose(); super.dispose(); }
+  void dispose() { _theme.removeListener(_onTheme); _locale.removeListener(_onTheme); _theme.dispose(); _locale.dispose(); super.dispose(); }
 
   static ThemeData _base(Brightness b) => ThemeData(
     colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1B4FD8), brightness: b),
@@ -62,13 +65,14 @@ class _VeraAppState extends State<VeraApp> {
     theme: _base(Brightness.light),
     darkTheme: _base(Brightness.dark),
     themeMode: _theme.dark ? ThemeMode.dark : ThemeMode.light,
-    home: HomeScreen(theme: _theme),
+    home: HomeScreen(theme: _theme, locale: _locale),
   );
 }
 
 class HomeScreen extends StatefulWidget {
   final ThemeController theme;
-  const HomeScreen({super.key, required this.theme});
+  final LocaleController locale;
+  const HomeScreen({super.key, required this.theme, required this.locale});
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -269,11 +273,11 @@ class _HomeScreenState extends State<HomeScreen> {
         child: const Icon(Icons.add, size: 32),
       ),
       bottomNavigationBar: NavigationBar(selectedIndex: _tab, onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Beranda'),
-          NavigationDestination(icon: Icon(Icons.history_outlined), label: 'Riwayat'),
-          NavigationDestination(icon: Icon(Icons.insights_outlined), label: 'Insight'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Pengaturan'),
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: tr('Beranda', widget.locale.locale)),
+          NavigationDestination(icon: const Icon(Icons.history_outlined), label: tr('Riwayat', widget.locale.locale)),
+          NavigationDestination(icon: const Icon(Icons.insights_outlined), label: tr('Insight', widget.locale.locale)),
+          NavigationDestination(icon: const Icon(Icons.settings_outlined), label: tr('Pengaturan', widget.locale.locale)),
         ]),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -429,6 +433,12 @@ class _HomeScreenState extends State<HomeScreen> {
       trailing: const Icon(Icons.chevron_right), onTap: _openSubscription),
       ListTile(leading: const Icon(Icons.delete_forever_outlined), title: const Text('Hapus semua data'), subtitle: const Text('Tidak bisa dibatalkan'), onTap: _wipe),
       ListTile(leading: Icon(widget.theme.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined), title: const Text('Tema gelap'), trailing: Switch(value: widget.theme.dark, onChanged: widget.theme.setDark)),
+      ListTile(leading: const Icon(Icons.language), title: const Text('Bahasa / Language'),
+        subtitle: Text(widget.locale.locale == 'id' ? 'Indonesia' : 'English'),
+        trailing: DropdownButton<String>(value: widget.locale.locale,
+          items: const [DropdownMenuItem(value: 'id', child: Text('Indonesia')),
+                        DropdownMenuItem(value: 'en', child: Text('English'))],
+          onChanged: (v) { if (v != null) widget.locale.setLocale(v); })),
       ListTile(leading: const Icon(Icons.info_outline), title: const Text('Tentang & lisensi'), subtitle: const Text('VERA 0.1.0 · MIT'), onTap: _about),
       const ListTile(title: Text('Vehicle Expense Reminder Assistant · offline-first')),
     ])),
