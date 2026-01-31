@@ -448,11 +448,11 @@ remaining_range  = total_liters * avg_km_per_litre - (odometer_now - last_full_o
 - [ ] CRUD pengingat date/odometer + notifikasi + reboot receiver
 - [ ] Riwayat gabungan + filter bulan/kendaraan/jenis
 - [ ] Insight 4 periode + kartu + chart + estimasi isi
-- [ ] Tanya Motto dengan sitasi + form suggestion + history/draft/quota
-- [ ] Scan struk crop + prefill + konfirmasi
+- [x] Tanya Motto dengan sitasi + form suggestion + history/draft
+- [x] Scan struk crop + prefill + konfirmasi
 - [ ] QR scan on-device
 - [ ] Backup ZIP + warning + exclude list
-- [ ] Pengaturan: tema, bahasa, hapus data, legal, log, bantuan
+- [ ] Pengaturan: tema, bahasa (navigasi saja), hapus data, legal, log, bantuan
 - [ ] Google Sign-In + billing via backend sendiri
 - [ ] Tes CRUD, kalkulasi, reminder, backup roundtrip
 
