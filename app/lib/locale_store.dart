@@ -6,15 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 class LocaleStore {
   static const _key = 'app_locale';
   static const _table = {
-    'id': {
-      'Beranda': 'Beranda',
-      'Riwayat': 'Riwayat',
-      'Pengaturan': 'Pengaturan',
-      'Kendaraan': 'Kendaraan',
-      'Pindai': 'Pindai',
-      'Insight': 'Insight',
-      'Tanya Motto': 'Tanya Motto',
-    },
     'en': {
       'Beranda': 'Home',
       'Riwayat': 'History',
@@ -23,6 +14,32 @@ class LocaleStore {
       'Pindai': 'Scan',
       'Insight': 'Insight',
       'Tanya Motto': 'Ask Motto',
+      'Simpan': 'Save',
+      'Batal': 'Cancel',
+      'Hapus': 'Delete',
+      'Edit': 'Edit',
+      'Lihat': 'View',
+      'Tutup': 'Close',
+      'Lanjut': 'Continue',
+      'Lewati': 'Skip',
+      'Pulihkan': 'Restore',
+      'Pengingat': 'Reminders',
+      'Ekspor CSV': 'Export CSV',
+      'Cadangkan data': 'Back up data',
+      'Pulihkan data': 'Restore data',
+      'Hapus semua data': 'Delete all data',
+      'Tema gelap': 'Dark theme',
+      'Tentang & lisensi': 'About & licenses',
+      'Bantuan & privasi': 'Help & privacy',
+      'Langganan': 'Subscription',
+      'Tambah kendaraan': 'Add vehicle',
+      'Pilih kendaraan': 'Select vehicle',
+      'Mobil': 'Car',
+      'Motor': 'Motorcycle',
+      'Semua kendaraan': 'All vehicles',
+      'Masuk dengan Google': 'Sign in with Google',
+      'Tidak bisa dibatalkan': 'Cannot be undone',
+      'Selamat datang di VERA': 'Welcome to VERA',
     },
   };
 
@@ -43,8 +60,10 @@ String normalizeLocale(String? raw) {
   return (v == 'id' || v == 'en') ? v : 'id';
 }
 
-String tr(String idText, String locale) =>
-    LocaleStore._table[normalizeLocale(locale)]?[idText] ?? idText;
+String tr(String idText, String locale) {
+  if (normalizeLocale(locale) != 'en') return idText;
+  return LocaleStore._table['en']?[idText] ?? idText;
+}
 
 
 class LocaleController extends ChangeNotifier {

@@ -199,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(color: Colors.grey)),
           const SizedBox(height: 16),
           FilledButton(onPressed: () => Navigator.pop(context),
-            child: const Text('Tutup')),
+            child: Text(tr('Tutup', widget.locale.locale))),
         ],
       )),
     ));
@@ -332,7 +332,7 @@ class _HomeScreenState extends State<HomeScreen> {
     const Text('Mulai garasimu', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
     const Padding(padding: EdgeInsets.symmetric(horizontal: 40), child: Text('Tambah kendaraan pertama untuk mencatat perjalanan & biaya.', textAlign: TextAlign.center)),
     const SizedBox(height: 24),
-    FilledButton.icon(onPressed: _openVehicleForm, icon: const Icon(Icons.add), label: const Text('Tambah kendaraan')),
+    FilledButton.icon(onPressed: _openVehicleForm, icon: const Icon(Icons.add), label: Text(tr('Tambah kendaraan', widget.locale.locale))),
   ]));
 
   Widget _reminderCard(Map<String, dynamic> row) {
@@ -344,7 +344,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Text('${r['title']}', style: const TextStyle(fontWeight: FontWeight.bold)),
         Text(days == null ? 'Perlu diperiksa' : '$days hari lagi', style: const TextStyle(color: Color(0xFFB45309))),
       ])),
-      TextButton(onPressed: _openReminders, child: const Text('Lihat')),
+      TextButton(onPressed: _openReminders, child: Text(tr('Lihat', widget.locale.locale))),
     ])));
   }
 
@@ -414,39 +414,39 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _settings() => ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
     const Text('Pengaturan', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)), const SizedBox(height: 20),
     Card(child: Column(children: [
-      ListTile(leading: const Icon(Icons.directions_car_outlined), title: const Text('Kendaraan'), trailing: const Icon(Icons.chevron_right), onTap: _manageVehicles),
+      ListTile(leading: const Icon(Icons.directions_car_outlined), title: Text(tr('Kendaraan', widget.locale.locale)), trailing: const Icon(Icons.chevron_right), onTap: _manageVehicles),
     ListTile(leading: const Icon(Icons.add_circle_outline), title: const Text('Tambah kendaraan baru'), onTap: _openVehicleForm),
-      ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Pengingat'), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
-      ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('Ekspor CSV'), subtitle: const Text('Unduh riwayat sebagai CSV'), onTap: _exportCsv),
-      ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Cadangkan data'),
+      ListTile(leading: const Icon(Icons.notifications_outlined), title: Text(tr('Pengingat', widget.locale.locale)), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
+      ListTile(leading: const Icon(Icons.table_chart_outlined), title: Text(tr('Ekspor CSV', widget.locale.locale)), subtitle: const Text('Unduh riwayat sebagai CSV'), onTap: _exportCsv),
+      ListTile(leading: const Icon(Icons.backup_outlined), title: Text(tr('Cadangkan data', widget.locale.locale)),
         subtitle: Text(formatBackupStatus(_lastBackup)), trailing: const Icon(Icons.chevron_right), onTap: _backup),
-      ListTile(leading: const Icon(Icons.restore_outlined), title: const Text('Pulihkan data'), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
+      ListTile(leading: const Icon(Icons.restore_outlined), title: Text(tr('Pulihkan data', widget.locale.locale)), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
       ListTile(leading: const Icon(Icons.account_circle_outlined), title: Text(_account == null ? 'Masuk dengan Google' : 'Akun Google'),
       subtitle: Text(_account == null ? 'Opsional · sinkron riwayat antar perangkat' : '${_account!.displayName} · ${_account!.email}'),
       trailing: _account == null ? const Icon(Icons.login) : const Icon(Icons.logout),
       onTap: _account == null ? _signInGoogle : _signOutGoogle),
       ListTile(leading: const Icon(Icons.bug_report_outlined), title: const Text('Ekspor log debug'),
         subtitle: const Text('Simpan log diagnostik ke file'), onTap: _exportDebugLog),
-      ListTile(leading: const Icon(Icons.help_outline), title: const Text('Bantuan & privasi'), trailing: const Icon(Icons.chevron_right), onTap: _help),
-      ListTile(leading: const Icon(Icons.workspace_premium_outlined), title: const Text('Langganan'),
+      ListTile(leading: const Icon(Icons.help_outline), title: Text(tr('Bantuan & privasi', widget.locale.locale)), trailing: const Icon(Icons.chevron_right), onTap: _help),
+      ListTile(leading: const Icon(Icons.workspace_premium_outlined), title: Text(tr('Langganan', widget.locale.locale)),
       subtitle: Text(_subscriptionText),
       trailing: const Icon(Icons.chevron_right), onTap: _openSubscription),
-      ListTile(leading: const Icon(Icons.delete_forever_outlined), title: const Text('Hapus semua data'), subtitle: const Text('Tidak bisa dibatalkan'), onTap: _wipe),
-      ListTile(leading: Icon(widget.theme.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined), title: const Text('Tema gelap'), trailing: Switch(value: widget.theme.dark, onChanged: widget.theme.setDark)),
+      ListTile(leading: const Icon(Icons.delete_forever_outlined), title: Text(tr('Hapus semua data', widget.locale.locale)), subtitle: Text(tr('Tidak bisa dibatalkan', widget.locale.locale)), onTap: _wipe),
+      ListTile(leading: Icon(widget.theme.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined), title: Text(tr('Tema gelap', widget.locale.locale)), trailing: Switch(value: widget.theme.dark, onChanged: widget.theme.setDark)),
       ListTile(leading: const Icon(Icons.language), title: const Text('Bahasa / Language'),
         subtitle: Text(widget.locale.locale == 'id' ? 'Indonesia' : 'English'),
         trailing: DropdownButton<String>(value: widget.locale.locale,
           items: const [DropdownMenuItem(value: 'id', child: Text('Indonesia')),
                         DropdownMenuItem(value: 'en', child: Text('English'))],
           onChanged: (v) { if (v != null) widget.locale.setLocale(v); })),
-      ListTile(leading: const Icon(Icons.info_outline), title: const Text('Tentang & lisensi'), subtitle: const Text('VERA 0.1.0 · MIT'), onTap: _about),
+      ListTile(leading: const Icon(Icons.info_outline), title: Text(tr('Tentang & lisensi', widget.locale.locale)), subtitle: const Text('VERA 0.1.0 · MIT'), onTap: _about),
       const ListTile(title: Text('Vehicle Expense Reminder Assistant · offline-first')),
     ])),
   ]);
 
   Future<void> _help() async {
     await showDialog<void>(context: context, builder: (_) => AlertDialog(
-      title: const Text('Bantuan & privasi'),
+      title: Text(tr('Bantuan & privasi', widget.locale.locale)),
       content: const SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Cara pakai', style: TextStyle(fontWeight: FontWeight.bold)),
         SizedBox(height: 6),
@@ -466,7 +466,7 @@ class _HomeScreenState extends State<HomeScreen> {
         SizedBox(height: 6),
         Text('MIT License. Lib Rust (vera-core) dan aplikasi Flutter VERA.'),
       ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Tutup', widget.locale.locale)))],
     ));
   }
 
@@ -480,7 +480,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 12),
         TextField(controller: controller, decoration: const InputDecoration(labelText: 'Ketik HAPUS', border: OutlineInputBorder())),
       ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', widget.locale.locale))),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hapus semua'))],
     ));
     if (ok != true) return;
@@ -499,10 +499,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _backup() async {
     final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
-      title: const Text('Cadangkan data'),
+      title: Text(tr('Cadangkan data', widget.locale.locale)),
       content: const Text(backupUnencryptedWarning),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Lanjut'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', widget.locale.locale))),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Lanjut', widget.locale.locale)))],
     ));
     if (ok != true) return;
     try {
@@ -551,20 +551,20 @@ class _HomeScreenState extends State<HomeScreen> {
       'Aplikasi pencatat BBM, odometer, servis, pajak, dokumen, dan pengingat. '
       'Seluruh data disimpan lokal di perangkat (offline-first).\n\n'
       'Lisensi: MIT. Dibangun dengan Flutter + Rust (SQLite via rusqlite).')),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup'))],
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Tutup', widget.locale.locale)))],
   ));
 
   Future<void> _restore() async {
     final controller = TextEditingController();
     final confirmed = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
-      title: const Text('Pulihkan data'),
+      title: Text(tr('Pulihkan data', widget.locale.locale)),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         const Text('Ini MENGHAPUS semua catatan saat ini lalu menggantinya dari file cadangan. Pastikan kamu sudah membuat cadangan.'),
         const SizedBox(height: 16),
         TextField(controller: controller, decoration: const InputDecoration(labelText: 'Path file .zip', border: OutlineInputBorder())),
       ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Pulihkan'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', widget.locale.locale))),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Pulihkan', widget.locale.locale)))],
     ));
     if (confirmed != true) return;
     try {
