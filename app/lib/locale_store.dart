@@ -40,6 +40,16 @@ class LocaleStore {
       'Masuk dengan Google': 'Sign in with Google',
       'Tidak bisa dibatalkan': 'Cannot be undone',
       'Selamat datang di VERA': 'Welcome to VERA',
+      'Tidak ada catatan untuk filter ini.': 'No records match this filter.',
+      'Semua catatan kendaraanmu': 'All your vehicle records',
+      'Ulangi': 'Retake',
+      'Simpan perubahan': 'Save changes',
+      'Pakai isian ini': 'Use these fields',
+      'Hapus catatan?': 'Delete this record?',
+      'Catatan diperbarui': 'Record updated',
+      'Catatan dihapus': 'Record deleted',
+      'Arahkan kamera ke QR atau foto struk.': 'Point the camera at a QR code or receipt photo.',
+      'Ambil foto struk': 'Take receipt photo',
     },
   };
 

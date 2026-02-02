@@ -232,13 +232,13 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EntryForm(
-      kind: kind, vehicles: _vehicles, vehicleId: _vehicleId, onSaved: _refresh,
+          locale: widget.locale,      kind: kind, vehicles: _vehicles, vehicleId: _vehicleId, onSaved: _refresh,
     )));
   }
 
   Future<void> _openMoto() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MottoPage(
-      history: _history, vehicles: _vehicles,
+          locale: widget.locale,      history: _history, vehicles: _vehicles,
     )));
   }
 
@@ -355,7 +355,7 @@ class _HomeScreenState extends State<HomeScreen> {
     )));
   }
 
-  Widget _historyPage() => HistoryPage(api: _api, items: _history, vehicles: _vehicles,
+  Widget _historyPage() => HistoryPage(api: _api, items: _history, vehicles: _vehicles, locale: widget.locale,
     vehicleId: _vehicleId, onChanged: _refresh);
 
   Widget _insight() {
@@ -750,7 +750,8 @@ class EntryForm extends StatefulWidget {
   final List<Map<String, dynamic>> vehicles;
   final int? vehicleId;
   final VoidCallback onSaved;
-  const EntryForm({super.key, required this.kind, required this.vehicles, required this.vehicleId, required this.onSaved});
+  const EntryForm({super.key, required this.kind, required this.vehicles, required this.vehicleId, required this.onSaved, required this.locale});
+  final LocaleController locale;
   @override
   State<EntryForm> createState() => _EntryFormState();
 }
@@ -782,7 +783,7 @@ class _EntryFormState extends State<EntryForm> {
 
   Future<void> _scan() async {
     final result = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => const ScanPage()),
+      MaterialPageRoute(builder: (_) => ScanPage(locale: widget.locale)),
     );
     if (result == null || !mounted) return;
     setState(() {

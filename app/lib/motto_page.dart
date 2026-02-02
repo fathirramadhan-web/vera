@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'motto.dart';
 import 'assistant_store.dart';
+import 'locale_store.dart';
 
 class MottoPage extends StatefulWidget {
   final List<Map<String, dynamic>> history;
   final List<Map<String, dynamic>> vehicles;
-  const MottoPage({super.key, required this.history, required this.vehicles});
+  const MottoPage({super.key, required this.history, required this.vehicles, required this.locale});
+  final LocaleController locale;
 
   @override
   State<MottoPage> createState() => _MottoPageState();
@@ -64,14 +66,14 @@ class _MottoPageState extends State<MottoPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Tanya Motto')),
+    appBar: AppBar(title: Text(tr('Tanya Motto', widget.locale.locale))),
     body: Column(children: [
       Padding(padding: const EdgeInsets.all(12), child: DropdownButtonFormField<int?>(
         initialValue: _vehicle,
         isExpanded: true,
         decoration: const InputDecoration(labelText: 'Kendaraan'),
         items: [
-          const DropdownMenuItem(value: null, child: Text('Semua kendaraan')),
+          DropdownMenuItem(value: null, child: Text(tr('Semua kendaraan', widget.locale.locale))),
           ...widget.vehicles.map((v) => DropdownMenuItem(value: v['id'] as int,
             child: Text('${v['brand']} ${v['model']}'))),
         ],
