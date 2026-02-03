@@ -11,6 +11,7 @@ import 'history_page.dart';
 import 'attachment_sheet.dart';
 import 'theme.dart';
 import 'insight_rules.dart';
+import 'insight_chart.dart';
 import 'privacy_notices.dart';
 import 'vehicle_manager.dart';
 import 'export_rules.dart';
@@ -356,6 +357,11 @@ class _HomeScreenState extends State<HomeScreen> {
           _stat('Efisiensi', d['avg_km_per_liter'] == null ? '—' : '${(d['avg_km_per_liter'] as num).toStringAsFixed(1)} km/L', Icons.local_gas_station_outlined),
           _stat('Biaya per km', d['cost_per_km'] == null ? '—' : _money(d['cost_per_km']), Icons.savings_outlined),
           _stat('Perkiraan isi berikutnya', nextFillText(days) ?? '—', Icons.local_gas_station_outlined),
+          const SizedBox(height: 16),
+          const Text('Biaya per bulan', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Card(child: Padding(padding: const EdgeInsets.all(16),
+            child: CostChart(months: monthlyCost(_history.where((h) => h['vehicle_id'] == _vehicleId).toList(), now.year)))),
         ]);
       });
   }

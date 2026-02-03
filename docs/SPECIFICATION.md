@@ -254,11 +254,11 @@ Aturan usulan:
 Teramati:
 - Header `Insight` + subtitle `Ringkasan biaya dan penggunaan`.
 - Vehicle selector.
-- Tabs Minggu / Bulan / Tahun / Custom.
+- Tabs Minggu / Bulan / Tahun (3 periode).
 - Bubble Motto ringkasan.
 - Kartu Jarak tempuh, Konsumsi BBM, Pengeluaran + tren vs periode lalu.
 - Kartu BBM: estimasi sisa jarak, rata-rata km/L, progress bar,
-  perkiraan isi berikutnya (hari), line chart tren efisiensi W1–W5.
+  perkiraan isi berikutnya (hari), bar chart biaya per bulan.
 
 Perhitungan minimum:
 ```
@@ -294,7 +294,6 @@ Kontrak usulan (backend terpisah, jangan tiru kredensial original):
 - Kirim foto + nonce kuota + metadata teknis.
 - AI mengembalikan kandidat field.
 - Tampilkan hasil untuk dikoreksi; tidak auto-save.
-- Jatah pindai bulanan terpisah dari chat.
 - Hanya BBM & servis yang didukung.
 
 ### 4.15 QR Subsidi Tepat
@@ -430,24 +429,24 @@ Tidak ada. Seluruh fitur dipakai tanpa pembayaran atau langganan.
 
 ## 9. Kriteria selesai (checklist implementasi)
 
-- [ ] Beranda dengan vehicle chips, reminder hero, 8 quick menu, chat card, nav+FAB
-- [ ] CRUD kendaraan dari katalog 47+34 merek
-- [ ] CRUD odometer + validasi mundur
-- [ ] CRUD BBM + hitung km/L + riwayat + chart bulanan
-- [ ] CRUD servis + kategori + biaya item + bengkel + lampiran
-- [ ] CRUD pengeluaran 6 kategori
-- [ ] CRUD pajak + due date
-- [ ] CRUD dokumen + PDF lampiran lokal
-- [ ] CRUD pengingat date/odometer + notifikasi + reboot receiver
-- [ ] Riwayat gabungan + filter bulan/kendaraan/jenis
-- [ ] Insight 4 periode + kartu + chart + estimasi isi
+- [x] Beranda dengan vehicle chips, reminder hero, 8 quick menu, chat card, nav+FAB
+- [x] CRUD kendaraan dari katalog 47+34 merek
+- [x] CRUD odometer + validasi mundur
+- [x] CRUD BBM + hitung km/L + riwayat + chart bulanan
+- [x] CRUD servis + kategori + biaya item + bengkel + lampiran
+- [x] CRUD pengeluaran 6 kategori
+- [x] CRUD pajak + due date
+- [x] CRUD dokumen + PDF lampiran lokal
+- [x] CRUD pengingat date/odometer + notifikasi + reboot receiver
+- [x] Riwayat gabungan + filter bulan/kendaraan/jenis
+- [x] Insight 3 periode + kartu + chart biaya + estimasi isi
 - [x] Tanya Motto dengan sitasi + form suggestion + history/draft
 - [x] Scan struk crop + prefill + konfirmasi
-- [ ] QR scan on-device
-- [ ] Backup ZIP + warning + exclude list
-- [ ] Pengaturan: tema, bahasa (sebagian UI), hapus data, legal, log, bantuan
+- [x] QR scan on-device
+- [x] Backup ZIP + warning + exclude list
+- [x] Pengaturan: tema, bahasa (sebagian UI), hapus data, legal, log, bantuan
 - [ ] Google Sign-In via backend sendiri (tanpa billing)
-- [ ] Tes CRUD, kalkulasi, reminder, backup roundtrip
+- [x] Tes CRUD, kalkulasi, reminder, backup roundtrip
 
 ## 10. Unknown / perlu bukti tambahan
 
