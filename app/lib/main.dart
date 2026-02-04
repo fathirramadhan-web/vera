@@ -48,6 +48,7 @@ class _VeraAppState extends State<VeraApp> {
   void dispose() { _theme.removeListener(_onTheme); _locale.removeListener(_onTheme); _theme.dispose(); _locale.dispose(); super.dispose(); }
 
   static ThemeData _base(Brightness b) => ThemeData(
+    fontFamily: 'Sora',
     colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1B4FD8), brightness: b),
     scaffoldBackgroundColor: b == Brightness.dark ? const Color(0xFF111114) : const Color(0xFFF5F5F7),
     useMaterial3: true,
@@ -275,12 +276,12 @@ class _HomeScreenState extends State<HomeScreen> {
       const SizedBox(height: 8),
       GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 4,
         children: _quick.map((q) => InkWell(onTap: () => _openForm(q.$1), borderRadius: BorderRadius.circular(12), child: Padding(padding: const EdgeInsets.all(6), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          CircleAvatar(radius: 24, backgroundColor: q.$3.withValues(alpha: .12), child: Icon(q.$2, color: q.$3, size: 26)),
+          Image.asset('assets/icons/${q.$5}', width: 48, height: 48, fit: BoxFit.contain),
           const SizedBox(height: 6), Text(q.$4, style: const TextStyle(fontSize: 12)),
         ])))).toList()),
       const SizedBox(height: 16),
       Card(child: InkWell(onTap: _openMoto, borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
-        const CircleAvatar(radius: 28, backgroundColor: Color(0xFFE8F0FE), child: Icon(Icons.smart_toy_outlined, size: 30, color: Color(0xFF1B4FD8))),
+        Image.asset('assets/otto/otto_avatar.webp', width: 56, height: 56, fit: BoxFit.contain),
         const SizedBox(width: 16), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Tanya Motto', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 4), Text('Jawaban dari catatanmu, lengkap dengan sumber.', style: const TextStyle(color: Colors.grey, fontSize: 13)),
@@ -552,14 +553,14 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 const _quick = [
-  ('garage', Icons.directions_car_filled_outlined, Color(0xFF2563EB), 'Garasi'),
-  ('maintenance', Icons.build_outlined, Color(0xFF7C3AED), 'Rawat'),
-  ('reminder', Icons.notifications_none_outlined, Color(0xFFD97706), 'Ingat'),
-  ('fuel', Icons.local_gas_station_outlined, Color(0xFF16A34A), 'BBM'),
-  ('odometer', Icons.speed_outlined, Color(0xFF0891B2), 'Odom.'),
-  ('tax', Icons.receipt_long_outlined, Color(0xFFDC2626), 'Pajak'),
-  ('expense', Icons.account_balance_wallet_outlined, Color(0xFFDB2777), 'Biaya'),
-  ('document', Icons.folder_outlined, Color(0xFF4B5563), 'Dok.'),
+  ('garage', Icons.directions_car_filled_outlined, Color(0xFF2563EB), 'Garasi', 'menu_garage.webp'),
+  ('maintenance', Icons.build_outlined, Color(0xFF7C3AED), 'Rawat', 'menu_maintenance.webp'),
+  ('reminder', Icons.notifications_none_outlined, Color(0xFFD97706), 'Ingat', 'menu_reminder.webp'),
+  ('fuel', Icons.local_gas_station_outlined, Color(0xFF16A34A), 'BBM', 'menu_fuel.webp'),
+  ('odometer', Icons.speed_outlined, Color(0xFF0891B2), 'Odom.', 'menu_odometer.webp'),
+  ('tax', Icons.receipt_long_outlined, Color(0xFFDC2626), 'Pajak', 'menu_tax.webp'),
+  ('expense', Icons.account_balance_wallet_outlined, Color(0xFFDB2777), 'Biaya', 'menu_expenses.webp'),
+  ('document', Icons.folder_outlined, Color(0xFF4B5563), 'Dok.', 'menu_documents.webp'),
 ];
 
 String _name(Map<String, dynamic> v) => (v['nickname']?.isNotEmpty ?? false) ? v['nickname'] : '${v['model'] ?? ''}';
