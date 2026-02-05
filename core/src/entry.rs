@@ -138,7 +138,7 @@ pub fn wipe(db: &Db) -> Result<()> {
     let tx = conn.transaction()?;
     for table in ["assistant_messages", "assistant_drafts", "assistant_sessions", "attachments",
         "maintenance_cost_items", "reminders", "documents", "tax_payments", "expenses",
-        "maintenances", "fuel_logs", "odometer_logs", "vehicles", "app_preferences", "entitlements"] {
+        "maintenances", "fuel_logs", "odometer_logs", "vehicles", "app_preferences"] {
         tx.execute(&format!("DELETE FROM {table}"), [])?;
     }
     tx.commit()?;

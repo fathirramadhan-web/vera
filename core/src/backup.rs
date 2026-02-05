@@ -20,7 +20,7 @@ const TABLES: &[&str] = &[
     "vehicles", "fuel_types", "odometer_logs", "fuel_logs", "workshops",
     "maintenance_categories", "maintenances", "maintenance_cost_items",
     "expenses", "tax_payments", "documents", "reminders", "attachments",
-    "app_preferences", "entitlements",
+    "app_preferences",
 ];
 
 /// Ekspor seluruh data ke ZIP (manifest.json + data/<table>.json).

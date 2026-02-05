@@ -12,11 +12,11 @@ REA `identify_flutter_build` pada `split_config.arm64_v8a.apk`:
 - `libapp.so` SHA-256 `fe5280af5f395e39bc0e1c9f575d16225116aa4e8932ec08c98c95a938a6199a`
 - snapshot hash `0451907c2eaa8467e848c0067bfe8ed4`
 - `libflutter.so` build-id `1164bae6165f15f0ecdcba31ceb73ad2ea73038d`
-- Storage: **Drift/SQLite**. 17 tabel teramati:
+- Storage: **Drift/SQLite**. 16 tabel tanpa modul billing:
   `vehicles`, `odometer_logs`, `fuel_logs`, `fuel_types`, `maintenances`,
   `maintenance_cost_items`, `maintenance_categories`, `maintenance_intervals`,
   `expenses`, `tax_payments`, `documents`, `reminders`, `workshops`,
-  `app_preferences`, `entitlements`, `assistant_sessions`,
+  `app_preferences`, `assistant_sessions`,
   `assistant_messages`, `assistant_drafts`
 - Index unik: `fuel_types_name_unique`, `maintenance_categories_type_name_unique`,
   `assistant_one_active_session`, `assistant_one_unfinished_draft`
@@ -45,8 +45,8 @@ REA `identify_flutter_build` pada `split_config.arm64_v8a.apk`:
   seluruh data lokal; batas attachment & ukuran; validasi path (path traversal
   ditolak).
 - Foto attachment maksimal **10 MB** di form; PDF hanya lampiran dokumen.
-- Langganan: SKU `yearly`, Annual + Lifetime, trial 2 bulan lalu auto-renew;
-  sisanya melalui Play Billing.
+Tidak ada modul langganan / pembayaran;
+  seluruh fitur dapat dipakai tanpa akun berbayar.
 - Default reminder: STNK 30 hari; onboarding menyarankan 7 hari;
   pengingat jam harian `reminder_time_minutes` + `reminder_lead_days`.
 
@@ -313,12 +313,11 @@ Desain usulan berdasarkan manifest + privacy:
 - Backup & Pulihkan (ZIP).
 - Hapus semua data.
 - Akun Google / logout / riwayat chat.
-- Langganan (Annual/Lifetime).
 - Legal: privasi & ketentuan.
 - Export Debug Logs.
 - Bantuan & Masalah (email/share).
 
-## 5. Data model — 17 tabel Drift (terverifikasi dari `libapp.so`)
+## 5. Data model — 16 tabel (tanpa modul billing; terverifikasi dari `libapp.so`)
 
 Nama tabel & kolom berikut dibangun ulang dari string AOT; gunakan sebagai
 acuan, bukan salinan persis:
@@ -374,9 +373,6 @@ attachments(id, mime_type, path, size_bytes, created_at)
 
 app_preferences(key, value)
 
-entitlements(id, plan /* yearly|lifetime|trial */, status,
-             expires_at?, source /* play_billing */, updated_at)
-
 assistant_sessions(id, owner /* account_key */, environment, active,
                    epoch, garage_generation, created_at, updated_at)
 
@@ -425,15 +421,12 @@ remaining_range  = total_liters * avg_km_per_litre - (odometer_now - last_full_o
 - Jangan mengirim seluruh DB ke AI; kirim konteks minimum + sitasi.
 - Log lokal rolling; export hanya aksi manual user.
 - Jangan log token Google, isi chat, isi PDF, isi QR.
-- Network: Google Sign-In, chat, scan, billing, license, app update.
+- Network: Google Sign-In, chat, scan, app update.
 - Tidak ada permission lokasi/kontak/mikrofon.
 
 ## 8. Monetisasi
 
-- Annual: normal Rp48.000/tahun; promo eligible 2 bulan gratis → Rp12.000/12 bulan.
-- Lifetime: normal Rp129.000; diskon 55% (contoh Rp58.050).
-- Harga & promo berasal dari Play Billing, bukan hard-code.
-- Catatan lokal tetap tersedia; chat AI premium memakai langganan.
+Tidak ada. Seluruh fitur dipakai tanpa pembayaran atau langganan.
 
 ## 9. Kriteria selesai (checklist implementasi)
 
@@ -452,8 +445,8 @@ remaining_range  = total_liters * avg_km_per_litre - (odometer_now - last_full_o
 - [x] Scan struk crop + prefill + konfirmasi
 - [ ] QR scan on-device
 - [ ] Backup ZIP + warning + exclude list
-- [ ] Pengaturan: tema, bahasa (navigasi saja), hapus data, legal, log, bantuan
-- [ ] Google Sign-In + billing via backend sendiri
+- [ ] Pengaturan: tema, bahasa (sebagian UI), hapus data, legal, log, bantuan
+- [ ] Google Sign-In via backend sendiri (tanpa billing)
 - [ ] Tes CRUD, kalkulasi, reminder, backup roundtrip
 
 ## 10. Unknown / perlu bukti tambahan

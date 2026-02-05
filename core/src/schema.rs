@@ -179,15 +179,6 @@ CREATE TABLE IF NOT EXISTS app_preferences (
   value TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS entitlements (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  plan TEXT NOT NULL CHECK (plan IN ('yearly','lifetime','trial')),
-  status TEXT NOT NULL,
-  expires_at TEXT,
-  source TEXT NOT NULL DEFAULT 'play_billing',
-  updated_at TEXT NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS assistant_sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   owner TEXT NOT NULL,

@@ -8,7 +8,7 @@ void main() {
       'Pulihkan', 'Pindai', 'Pengaturan', 'Riwayat', 'Kendaraan',
       'Beranda', 'Tanya Motto', 'Pengingat', 'Ekspor CSV', 'Cadangkan data',
       'Pulihkan data', 'Hapus semua data', 'Tema gelap', 'Tentang & lisensi',
-      'Bantuan & privasi', 'Langganan', 'Tambah kendaraan', 'Pilih kendaraan',
+      'Bantuan & privasi', 'Tambah kendaraan', 'Pilih kendaraan',
       'Mobil', 'Motor', 'Semua kendaraan', 'Masuk dengan Google',
       'Tidak bisa dibatalkan', 'Selamat datang di VERA',
     ];

@@ -31,7 +31,6 @@ class LocaleStore {
       'Tema gelap': 'Dark theme',
       'Tentang & lisensi': 'About & licenses',
       'Bantuan & privasi': 'Help & privacy',
-      'Langganan': 'Subscription',
       'Tambah kendaraan': 'Add vehicle',
       'Pilih kendaraan': 'Select vehicle',
       'Mobil': 'Car',

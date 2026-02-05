@@ -18,7 +18,6 @@ pub mod backup;
 pub mod capi;
 pub mod ffi;
 pub mod account;
-pub mod entitlement;
 
 pub use schema::SCHEMA;
 
