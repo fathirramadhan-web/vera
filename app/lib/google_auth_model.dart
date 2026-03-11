@@ -10,6 +10,15 @@ class GoogleProfile {
       required this.idToken, required this.sub});
 }
 
+/// Exception dengan pesan yang ramah pengguna saat login Google gagal karena
+/// konfigurasi OAuth / layanan perangkat (bukan pembatalan pengguna).
+class GoogleAuthFailure implements Exception {
+  final String message;
+  const GoogleAuthFailure(this.message);
+  @override
+  String toString() => message;
+}
+
 /// Boundary ke plugin, supaya logika bisa diuji tanpa Android.
 abstract class GoogleAuthGateway {
   Future<GoogleProfile?> silentSignIn();

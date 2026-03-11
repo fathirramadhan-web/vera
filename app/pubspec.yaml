@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.9.2
+  sdk: ^3.7.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -35,16 +35,16 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
-  flutter_local_notifications: ^20.1.0
+  flutter_local_notifications: ^18.0.1
   path_provider: ^2.1.5
-  shared_preferences: ^2.5.3
+  shared_preferences: ^2.3.5
   timezone: ^0.10.1
-  mobile_scanner: ^7.5.0
-  google_mlkit_text_recognition: ^0.16.0
-  image_picker: ^1.2.2
-  file_picker: ^10.3.0
-  open_filex: ^4.7.0
-  google_sign_in: ^7.1.2
+  mobile_scanner: ^6.0.2
+  google_mlkit_text_recognition: ^0.14.0
+  image_picker: ^1.1.2
+  file_picker: ^8.1.7
+  open_filex: ^4.5.0
+  google_sign_in: ^6.2.2
   crypto: ^3.0.3
 
 dev_dependencies:
@@ -71,7 +71,8 @@ flutter:
 
   assets:
     - assets/icons/
-    - assets/otto/
+    - assets/motto/
+    - assets/data/
 
   fonts:
     - family: Sora

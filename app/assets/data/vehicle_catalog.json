@@ -1,0 +1,1315 @@
+{
+  "cars": [
+    {
+      "name": "Aion",
+      "current": [
+        "Aion ES",
+        "Aion V",
+        "Aion Y Plus",
+        "Hyptec HT"
+      ]
+    },
+    {
+      "name": "Audi",
+      "current": [
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "e-tron",
+        "Q3",
+        "Q5",
+        "Q7",
+        "Q8"
+      ],
+      "legacy": [
+        "A8",
+        "TT"
+      ]
+    },
+    {
+      "name": "Bimantara",
+      "legacy": [
+        "Cakra",
+        "Nenggala",
+        "Perkasa"
+      ]
+    },
+    {
+      "name": "BMW",
+      "current": [
+        "i4",
+        "i7",
+        "iX",
+        "Seri 1",
+        "Seri 2",
+        "Seri 3",
+        "Seri 5",
+        "Seri 7",
+        "X1",
+        "X3",
+        "X5",
+        "X7",
+        "Z4"
+      ],
+      "legacy": [
+        "Seri 3 (E30)",
+        "Seri 3 (E36)",
+        "Seri 3 (E46)",
+        "Seri 5 (E39)",
+        "Seri 5 (E60)",
+        "Seri 6",
+        "X6"
+      ]
+    },
+    {
+      "name": "BYD",
+      "current": [
+        "Atto 3",
+        "Dolphin",
+        "M6",
+        "Seal",
+        "Seal U",
+        "Sealion 7"
+      ]
+    },
+    {
+      "name": "Chery",
+      "current": [
+        "J6",
+        "Omoda 5",
+        "Omoda E5",
+        "Tiggo 5X",
+        "Tiggo 7 Pro",
+        "Tiggo 8 Pro",
+        "Tiggo Cross"
+      ],
+      "legacy": [
+        "Eastar",
+        "QQ",
+        "Tiggo"
+      ]
+    },
+    {
+      "name": "Chevrolet",
+      "legacy": [
+        "Aveo",
+        "Blazer",
+        "Captiva",
+        "Colorado",
+        "Kalos",
+        "Lova",
+        "Luv",
+        "Optra",
+        "Orlando",
+        "Spark",
+        "Spin",
+        "Trailblazer",
+        "Trax",
+        "Zafira"
+      ]
+    },
+    {
+      "name": "Citroen",
+      "current": [
+        "Basalt",
+        "C3",
+        "C3 Aircross",
+        "E-C3"
+      ]
+    },
+    {
+      "name": "Daewoo",
+      "legacy": [
+        "Espero",
+        "Lanos",
+        "Matiz",
+        "Nexia",
+        "Racer",
+        "Tacuma"
+      ]
+    },
+    {
+      "name": "Daihatsu",
+      "current": [
+        "Ayla",
+        "Gran Max",
+        "Luxio",
+        "Rocky",
+        "Sigra",
+        "Sirion",
+        "Terios",
+        "Xenia"
+      ],
+      "legacy": [
+        "Ceria",
+        "Charade",
+        "Classy",
+        "Espass",
+        "Feroza",
+        "Hijet",
+        "Move",
+        "Taft",
+        "Taruna",
+        "YRV",
+        "Zebra"
+      ]
+    },
+    {
+      "name": "Datsun",
+      "legacy": [
+        "Cross",
+        "Go",
+        "Go+ Panca"
+      ]
+    },
+    {
+      "name": "DFSK",
+      "current": [
+        "Gelora",
+        "Glory 560",
+        "Glory i-Auto",
+        "Seres E1",
+        "Super Cab"
+      ]
+    },
+    {
+      "name": "Esemka",
+      "current": [
+        "Bima 1.2",
+        "Bima 1.3",
+        "Garuda"
+      ]
+    },
+    {
+      "name": "Ford",
+      "current": [
+        "Bronco",
+        "Everest",
+        "Mustang",
+        "Ranger",
+        "Ranger Raptor",
+        "Territory"
+      ],
+      "legacy": [
+        "EcoSport",
+        "Escape",
+        "Festiva",
+        "Fiesta",
+        "Focus",
+        "Laser",
+        "Lynx",
+        "Telstar"
+      ]
+    },
+    {
+      "name": "Geely",
+      "current": [
+        "EX5"
+      ]
+    },
+    {
+      "name": "GWM",
+      "current": [
+        "Haval H6",
+        "Haval Jolion",
+        "Ora 03",
+        "Tank 300",
+        "Tank 500"
+      ]
+    },
+    {
+      "name": "Hino",
+      "current": [
+        "Dutro",
+        "Profia",
+        "Ranger"
+      ]
+    },
+    {
+      "name": "Honda",
+      "current": [
+        "Accord",
+        "BR-V",
+        "Brio",
+        "City",
+        "City Hatchback",
+        "Civic",
+        "Civic Type R",
+        "CR-V",
+        "e:N1",
+        "HR-V",
+        "Mobilio",
+        "WR-V",
+        "ZR-V"
+      ],
+      "legacy": [
+        "Accord Cielo",
+        "Accord Maestro",
+        "City Z",
+        "Civic Estilo",
+        "Civic Ferio",
+        "Civic Genio",
+        "Civic Nouva",
+        "Civic Wonder",
+        "CR-Z",
+        "Elysion",
+        "Freed",
+        "Integra",
+        "Jazz",
+        "Legend",
+        "Odyssey",
+        "Prelude",
+        "Stream"
+      ]
+    },
+    {
+      "name": "Hyundai",
+      "current": [
+        "Creta",
+        "Ioniq 5",
+        "Ioniq 6",
+        "Kona Electric",
+        "Palisade",
+        "Santa Fe",
+        "Stargazer",
+        "Stargazer X",
+        "Staria",
+        "Tucson"
+      ],
+      "legacy": [
+        "Accent",
+        "Atoz",
+        "Avega",
+        "Elantra",
+        "Getz",
+        "Grand Avega",
+        "H-1",
+        "i20",
+        "Matrix",
+        "Sonata",
+        "Starex",
+        "Trajet",
+        "Verna"
+      ]
+    },
+    {
+      "name": "Isuzu",
+      "current": [
+        "D-Max",
+        "Elf",
+        "Giga",
+        "MU-X",
+        "Traga"
+      ],
+      "legacy": [
+        "Bison",
+        "Panther",
+        "Panther Touring",
+        "Trooper"
+      ]
+    },
+    {
+      "name": "Jaecoo",
+      "current": [
+        "Jaecoo J7"
+      ]
+    },
+    {
+      "name": "Jeep",
+      "current": [
+        "Compass",
+        "Gladiator",
+        "Grand Cherokee",
+        "Wrangler"
+      ],
+      "legacy": [
+        "Cherokee",
+        "CJ-7"
+      ]
+    },
+    {
+      "name": "Kia",
+      "current": [
+        "Carens",
+        "Carnival",
+        "EV6",
+        "EV9",
+        "Picanto",
+        "Seltos",
+        "Sonet",
+        "Sorento"
+      ],
+      "legacy": [
+        "Big Up",
+        "Cerato",
+        "Grand Sedona",
+        "Optima",
+        "Pregio",
+        "Pride",
+        "Rio",
+        "Sedona",
+        "Shuma",
+        "Soul",
+        "Spectra",
+        "Sportage",
+        "Travello",
+        "Visto"
+      ]
+    },
+    {
+      "name": "Land Rover",
+      "current": [
+        "Defender",
+        "Discovery",
+        "Discovery Sport",
+        "Range Rover",
+        "Range Rover Evoque",
+        "Range Rover Sport",
+        "Range Rover Velar"
+      ],
+      "legacy": [
+        "Freelander"
+      ]
+    },
+    {
+      "name": "Lexus",
+      "current": [
+        "ES",
+        "IS",
+        "LM",
+        "LS",
+        "LX",
+        "NX",
+        "RX",
+        "UX"
+      ],
+      "legacy": [
+        "CT200h",
+        "GS"
+      ]
+    },
+    {
+      "name": "Mazda",
+      "current": [
+        "BT-50",
+        "CX-3",
+        "CX-30",
+        "CX-5",
+        "CX-60",
+        "CX-8",
+        "CX-9",
+        "Mazda2",
+        "Mazda3",
+        "MX-5"
+      ],
+      "legacy": [
+        "Biante",
+        "Cronos",
+        "E2000",
+        "Familia",
+        "Interplay",
+        "Lantis",
+        "Mazda6",
+        "MR90",
+        "Premacy",
+        "RX-8",
+        "Tribute",
+        "Vantrend",
+        "VX-1"
+      ]
+    },
+    {
+      "name": "Mercedes-Benz",
+      "current": [
+        "A-Class",
+        "C-Class",
+        "E-Class",
+        "EQE",
+        "EQS",
+        "G-Class",
+        "GLA",
+        "GLB",
+        "GLC",
+        "GLE",
+        "GLS",
+        "S-Class",
+        "Sprinter",
+        "V-Class"
+      ],
+      "legacy": [
+        "190E",
+        "CLK",
+        "ML-Class",
+        "SLK",
+        "Vito",
+        "W124",
+        "W202"
+      ]
+    },
+    {
+      "name": "MG",
+      "current": [
+        "Cyberster",
+        "Marvel R",
+        "MG HS",
+        "MG VS HEV",
+        "MG ZS",
+        "MG3",
+        "MG4 EV",
+        "MG5 GT"
+      ]
+    },
+    {
+      "name": "Mini",
+      "current": [
+        "Clubman",
+        "Cooper",
+        "Cooper SE",
+        "Countryman"
+      ]
+    },
+    {
+      "name": "Mitsubishi",
+      "current": [
+        "Eclipse Cross",
+        "L300",
+        "Mirage",
+        "Outlander PHEV",
+        "Pajero Sport",
+        "Triton",
+        "Xforce",
+        "Xpander",
+        "Xpander Cross"
+      ],
+      "legacy": [
+        "Colt Diesel",
+        "Colt T120SS",
+        "Delica",
+        "Eterna",
+        "Galant",
+        "Grandis",
+        "Kuda",
+        "Lancer",
+        "Lancer Evolution",
+        "Maven",
+        "Pajero",
+        "Space Wagon",
+        "Strada"
+      ]
+    },
+    {
+      "name": "Mitsubishi Fuso",
+      "current": [
+        "Canter",
+        "Fighter",
+        "Super Great"
+      ]
+    },
+    {
+      "name": "Neta",
+      "current": [
+        "Neta V",
+        "Neta X"
+      ]
+    },
+    {
+      "name": "Nissan",
+      "current": [
+        "Kicks e-Power",
+        "Leaf",
+        "Livina",
+        "Magnite",
+        "Navara",
+        "Serena",
+        "Terra",
+        "X-Trail"
+      ],
+      "legacy": [
+        "Cefiro",
+        "Elgrand",
+        "Evalia",
+        "Grand Livina",
+        "Juke",
+        "Latio",
+        "March",
+        "Murano",
+        "Patrol",
+        "Sentra",
+        "Sunny",
+        "Teana",
+        "Terrano"
+      ]
+    },
+    {
+      "name": "Opel",
+      "legacy": [
+        "Blazer",
+        "Corsa",
+        "Optima",
+        "Vectra",
+        "Zafira"
+      ]
+    },
+    {
+      "name": "Peugeot",
+      "current": [
+        "2008",
+        "3008",
+        "5008",
+        "Landtrek",
+        "Traveller"
+      ],
+      "legacy": [
+        "106",
+        "206",
+        "207",
+        "306",
+        "307",
+        "405",
+        "505",
+        "508",
+        "607",
+        "Partner"
+      ]
+    },
+    {
+      "name": "Porsche",
+      "current": [
+        "718",
+        "911",
+        "Cayenne",
+        "Macan",
+        "Panamera",
+        "Taycan"
+      ],
+      "legacy": [
+        "Boxster",
+        "Cayman"
+      ]
+    },
+    {
+      "name": "Proton",
+      "legacy": [
+        "Exora",
+        "Iriz",
+        "Persona",
+        "Preve",
+        "Saga",
+        "Satria Neo",
+        "Savvy",
+        "Waja",
+        "Wira"
+      ]
+    },
+    {
+      "name": "Renault",
+      "current": [
+        "Duster",
+        "Kiger",
+        "Kwid",
+        "Triber"
+      ],
+      "legacy": [
+        "Captur",
+        "Clio",
+        "Espace",
+        "Koleos",
+        "Latitude",
+        "Megane"
+      ]
+    },
+    {
+      "name": "Subaru",
+      "current": [
+        "BRZ",
+        "Crosstrek",
+        "Forester",
+        "Outback",
+        "WRX"
+      ],
+      "legacy": [
+        "Exiga",
+        "Impreza",
+        "Legacy",
+        "XV"
+      ]
+    },
+    {
+      "name": "Suzuki",
+      "current": [
+        "APV",
+        "Baleno",
+        "Carry",
+        "Ertiga",
+        "Fronx",
+        "Grand Vitara",
+        "Ignis",
+        "Jimny",
+        "Jimny 5-Door",
+        "S-Presso",
+        "XL7"
+      ],
+      "legacy": [
+        "Aerio",
+        "Amenity",
+        "Escudo",
+        "Esteem",
+        "Every",
+        "Forsa",
+        "Futura",
+        "Karimun",
+        "Karimun Estilo",
+        "Karimun Wagon R",
+        "Katana",
+        "Sidekick",
+        "Splash",
+        "Swift",
+        "SX4 X-Over",
+        "Vitara"
+      ]
+    },
+    {
+      "name": "Tesla",
+      "current": [
+        "Model 3",
+        "Model S",
+        "Model X",
+        "Model Y"
+      ]
+    },
+    {
+      "name": "Timor",
+      "legacy": [
+        "S515",
+        "S515i",
+        "SW"
+      ]
+    },
+    {
+      "name": "Toyota",
+      "current": [
+        "Agya",
+        "Alphard",
+        "Avanza",
+        "bZ4X",
+        "Calya",
+        "Camry",
+        "Corolla Altis",
+        "Corolla Cross",
+        "Fortuner",
+        "GR86",
+        "Hiace",
+        "Hilux",
+        "Innova Zenix",
+        "Land Cruiser",
+        "Raize",
+        "Rush",
+        "Supra",
+        "Vellfire",
+        "Veloz",
+        "Voxy",
+        "Yaris",
+        "Yaris Cross"
+      ],
+      "legacy": [
+        "Celica",
+        "Corolla",
+        "Corona",
+        "Cressida",
+        "Crown",
+        "Etios Valco",
+        "Great Corolla",
+        "Harrier",
+        "Kijang",
+        "Kijang Innova",
+        "Kijang Kapsul",
+        "Land Cruiser Prado",
+        "Limo",
+        "NAV1",
+        "Previa",
+        "RAV4",
+        "Sienta",
+        "Soluna",
+        "Starlet",
+        "Vios"
+      ]
+    },
+    {
+      "name": "VinFast",
+      "current": [
+        "VF 3",
+        "VF 5",
+        "VF 6",
+        "VF 7",
+        "VF e34"
+      ]
+    },
+    {
+      "name": "Volkswagen",
+      "current": [
+        "Golf",
+        "ID.4",
+        "Polo",
+        "T-Cross",
+        "Tiguan",
+        "Virtus"
+      ],
+      "legacy": [
+        "Beetle",
+        "Caravelle",
+        "Kombi",
+        "Passat",
+        "Safari",
+        "Scirocco",
+        "Touran"
+      ]
+    },
+    {
+      "name": "Volvo",
+      "current": [
+        "C40",
+        "EX30",
+        "S60",
+        "S90",
+        "XC40",
+        "XC60",
+        "XC90"
+      ],
+      "legacy": [
+        "850",
+        "960",
+        "S40",
+        "S80"
+      ]
+    },
+    {
+      "name": "Wuling",
+      "current": [
+        "Air ev",
+        "Almaz",
+        "Almaz RS",
+        "Alvez",
+        "Binguo EV",
+        "Cloud EV",
+        "Confero",
+        "Cortez",
+        "Formo",
+        "Formo Max"
+      ]
+    }
+  ],
+  "motorcycles": [
+    {
+      "name": "Alva",
+      "current": [
+        "Alva One",
+        "Alva One XP",
+        "Cervo"
+      ]
+    },
+    {
+      "name": "Aprilia",
+      "current": [
+        "RS 660",
+        "RSV4",
+        "SR-GT",
+        "SXR 160",
+        "Tuono 660"
+      ]
+    },
+    {
+      "name": "Bajaj",
+      "current": [
+        "Dominar 400",
+        "Pulsar N160",
+        "Pulsar NS200"
+      ],
+      "legacy": [
+        "Discover",
+        "Pulsar 135",
+        "Pulsar 180",
+        "Pulsar 200",
+        "XCD 125"
+      ]
+    },
+    {
+      "name": "Benelli",
+      "current": [
+        "502C",
+        "Imperiale 400",
+        "Leoncino 250",
+        "Motobi 200",
+        "Patagonian Eagle",
+        "TNT 249S",
+        "TRK 502"
+      ]
+    },
+    {
+      "name": "BMW Motorrad",
+      "current": [
+        "CE 04",
+        "F 900 R",
+        "G 310 GS",
+        "G 310 R",
+        "R 1250 GS",
+        "R 1300 GS",
+        "R nineT",
+        "S 1000 RR"
+      ]
+    },
+    {
+      "name": "CFMoto",
+      "current": [
+        "250NK",
+        "450SR",
+        "650MT",
+        "800MT"
+      ]
+    },
+    {
+      "name": "Ducati",
+      "current": [
+        "Diavel",
+        "Hypermotard",
+        "Monster",
+        "Multistrada",
+        "Panigale V2",
+        "Panigale V4",
+        "Scrambler",
+        "Streetfighter"
+      ]
+    },
+    {
+      "name": "Gesits",
+      "current": [
+        "G1",
+        "Garuda",
+        "Raya"
+      ]
+    },
+    {
+      "name": "Harley-Davidson",
+      "current": [
+        "Fat Boy",
+        "Nightster",
+        "Pan America",
+        "Road Glide",
+        "Sportster S",
+        "Street Bob",
+        "Street Glide"
+      ],
+      "legacy": [
+        "Softail",
+        "Sportster 883",
+        "Street 500",
+        "Street 750"
+      ]
+    },
+    {
+      "name": "Honda",
+      "current": [
+        "ADV 160",
+        "BeAT",
+        "CB150R Streetfire",
+        "CB150X",
+        "CB500X",
+        "CBR150R",
+        "CBR250RR",
+        "CRF150L",
+        "EM1 e:",
+        "Forza",
+        "Genio",
+        "Gold Wing",
+        "Monkey",
+        "PCX 150",
+        "PCX 160",
+        "Rebel 500",
+        "Revo X",
+        "Scoopy",
+        "Sonic 150R",
+        "ST125 Dax",
+        "Stylo 160",
+        "Super Cub C125",
+        "Supra X 125",
+        "Vario 125",
+        "Vario 160",
+        "XL750 Transalp"
+      ],
+      "legacy": [
+        "Absolute Revo",
+        "Astrea 800",
+        "Astrea Grand",
+        "Astrea Prima",
+        "Astrea Star",
+        "Blade",
+        "CS1",
+        "GL 100",
+        "GL Max",
+        "GL Pro",
+        "Karisma",
+        "Kirana",
+        "Legenda",
+        "Mega Pro",
+        "Nova Sonic",
+        "NSR 150",
+        "Revo",
+        "Sonic 125",
+        "Spacy",
+        "Supra",
+        "Supra Fit",
+        "Supra X",
+        "Tiger",
+        "Vario 110",
+        "Vario Techno",
+        "Verza",
+        "Win 100"
+      ]
+    },
+    {
+      "name": "Kaisar",
+      "legacy": [
+        "Ruby",
+        "Triseda"
+      ]
+    },
+    {
+      "name": "Kanzen",
+      "legacy": [
+        "Best 120",
+        "Kencana",
+        "Pesona",
+        "Taurus",
+        "Taurus RS"
+      ]
+    },
+    {
+      "name": "Kawasaki",
+      "current": [
+        "D-Tracker 150",
+        "Eliminator",
+        "KLX150",
+        "KLX230",
+        "Ninja 250",
+        "Ninja 500",
+        "Ninja ZX-25R",
+        "Ninja ZX-4RR",
+        "Versys 650",
+        "Versys-X 250",
+        "W175",
+        "Z250",
+        "Z650",
+        "Z900"
+      ],
+      "legacy": [
+        "Athlete",
+        "Athlete Pro",
+        "Binter Merzy",
+        "Blitz",
+        "Blitz R",
+        "Edge",
+        "Kaze",
+        "Kaze R",
+        "Kaze Zone",
+        "KSR",
+        "Ninja 150 R",
+        "Ninja 150 RR",
+        "Ninja SS",
+        "ZX-130"
+      ]
+    },
+    {
+      "name": "KTM",
+      "current": [
+        "Adventure 250",
+        "Adventure 390",
+        "Duke 200",
+        "Duke 250",
+        "Duke 390",
+        "RC 200",
+        "RC 390"
+      ]
+    },
+    {
+      "name": "Kymco",
+      "current": [
+        "AK 550",
+        "Downtown 250i",
+        "Like 150i",
+        "Racing S 150"
+      ],
+      "legacy": [
+        "Easy",
+        "Free EX",
+        "Jetmatic",
+        "Libero",
+        "Metica",
+        "Trend SR"
+      ]
+    },
+    {
+      "name": "Lambretta",
+      "current": [
+        "G-Special",
+        "V-Special",
+        "X-300"
+      ]
+    },
+    {
+      "name": "Minerva",
+      "legacy": [
+        "Megelli 250",
+        "R150VX",
+        "RX 150",
+        "Sachs Madass",
+        "X-Road"
+      ]
+    },
+    {
+      "name": "Moto Guzzi",
+      "current": [
+        "V7",
+        "V85 TT"
+      ]
+    },
+    {
+      "name": "Piaggio",
+      "current": [
+        "Beverly",
+        "Liberty",
+        "Medley",
+        "Zip"
+      ]
+    },
+    {
+      "name": "Polytron",
+      "current": [
+        "EVO",
+        "Fox R",
+        "Fox S",
+        "T-Rex"
+      ]
+    },
+    {
+      "name": "Royal Enfield",
+      "current": [
+        "Bullet 350",
+        "Classic 350",
+        "Continental GT 650",
+        "Himalayan",
+        "Hunter 350",
+        "Interceptor 650",
+        "Meteor 350",
+        "Scram 411"
+      ]
+    },
+    {
+      "name": "Scomadi",
+      "current": [
+        "TT 200i",
+        "Turismo Leggera 125"
+      ]
+    },
+    {
+      "name": "Selis",
+      "current": [
+        "Agats",
+        "E-Max",
+        "Go Plus",
+        "New Balis"
+      ]
+    },
+    {
+      "name": "Smoot",
+      "current": [
+        "Tempur",
+        "Zuzu"
+      ]
+    },
+    {
+      "name": "Suzuki",
+      "current": [
+        "Address",
+        "Avenis",
+        "Burgman Street",
+        "GSX-R150",
+        "GSX-S150",
+        "Nex Crossover",
+        "Nex II",
+        "Satria F150",
+        "V-Strom 250 SX"
+      ],
+      "legacy": [
+        "A100",
+        "Arashi",
+        "Bravo",
+        "Crystal",
+        "Hayate",
+        "RC 100",
+        "RGR 150",
+        "Satria 120R",
+        "Satria FU 150",
+        "Shogun",
+        "Shogun 125",
+        "Skydrive",
+        "Skywave",
+        "Smash",
+        "Smash Titan",
+        "Spin",
+        "Thunder 125",
+        "Thunder 250",
+        "Tornado GS",
+        "Tornado GX"
+      ]
+    },
+    {
+      "name": "SYM",
+      "legacy": [
+        "Attila",
+        "Excel",
+        "GTS",
+        "Jet 4",
+        "Tomcat"
+      ]
+    },
+    {
+      "name": "Triumph",
+      "current": [
+        "Bonneville T120",
+        "Rocket 3",
+        "Scrambler 400X",
+        "Speed 400",
+        "Street Triple",
+        "Tiger 900",
+        "Trident 660"
+      ]
+    },
+    {
+      "name": "TVS",
+      "current": [
+        "Apache RTR 160",
+        "Apache RTR 200",
+        "Callisto",
+        "Ntorq 125",
+        "Raider 125"
+      ],
+      "legacy": [
+        "Dazz",
+        "Max 125",
+        "Neo",
+        "Rockz",
+        "Tormax"
+      ]
+    },
+    {
+      "name": "United",
+      "current": [
+        "MX1200",
+        "T1800",
+        "TX1800",
+        "TX3000"
+      ]
+    },
+    {
+      "name": "Vespa",
+      "current": [
+        "Elettrica",
+        "GTS",
+        "GTV",
+        "LX",
+        "Primavera",
+        "S",
+        "Sprint"
+      ],
+      "legacy": [
+        "Congo",
+        "Corsa",
+        "Excel",
+        "P150X",
+        "PX 150",
+        "Strada",
+        "Super"
+      ]
+    },
+    {
+      "name": "Viar",
+      "current": [
+        "Cross X 200",
+        "Cross X 250",
+        "Karya 150",
+        "Karya 200",
+        "New Q1",
+        "Q1"
+      ],
+      "legacy": [
+        "Star NX",
+        "Vior"
+      ]
+    },
+    {
+      "name": "Volta",
+      "current": [
+        "Mandala",
+        "Volta 401",
+        "Volta 402"
+      ]
+    },
+    {
+      "name": "Yadea",
+      "current": [
+        "E8S Pro",
+        "G6",
+        "T9"
+      ]
+    },
+    {
+      "name": "Yamaha",
+      "current": [
+        "Aerox 155",
+        "Aerox Alpha",
+        "Fazzio",
+        "Freego",
+        "Gear 125",
+        "Grand Filano",
+        "Jupiter Z1",
+        "Lexi LX 155",
+        "Mio M3",
+        "MT-15",
+        "MT-25",
+        "MX King 150",
+        "NMAX",
+        "NMAX Turbo",
+        "R15",
+        "R25",
+        "TMAX",
+        "Vega Force",
+        "WR 155R",
+        "XMAX",
+        "XSR 155"
+      ],
+      "legacy": [
+        "Alfa",
+        "Byson",
+        "Champ",
+        "Crypton",
+        "F1ZR",
+        "Force 1",
+        "Jupiter MX",
+        "Jupiter Z",
+        "Mio J",
+        "Mio Soul",
+        "Mio Sporty",
+        "Nouvo",
+        "RX-King",
+        "RX-S",
+        "RX-Z",
+        "Scorpio Z",
+        "Sigma",
+        "V-ixion",
+        "Vega R",
+        "Vega ZR",
+        "Xeon"
+      ]
+    }
+  ]
+}

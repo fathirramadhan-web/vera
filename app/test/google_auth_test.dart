@@ -69,6 +69,13 @@ void main() {
     expect(auth.profile, isNull);
   });
 
+  test('signIn gagal konfigurasi → kembalikan null + simpan lastError', () async {
+    final gw = FakeGateway(error: const GoogleAuthFailure('DEVELOPER_ERROR'));
+    final auth = GoogleAuth(gateway: gw);
+    expect(await auth.signIn(), isNull);
+    expect(auth.lastError, contains('DEVELOPER_ERROR'));
+  });
+
   test('token kosong tidak dianggap login valid', () async {
     final gw = (FakeGateway()..profile = const GoogleProfile(
         email: 'f@x.com', displayName: 'F', idToken: '', sub: 'sub-1'));

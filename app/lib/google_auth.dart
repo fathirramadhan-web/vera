@@ -16,6 +16,8 @@ class GoogleAuth {
   final GoogleAuthGateway gateway;
   GoogleProfile? _profile;
   GoogleProfile? get profile => _profile;
+  String? _lastError;
+  String? get lastError => _lastError;
 
   /// Pulihkan sesi saat app start. Gagal/expired → tetap logout.
   Future<void> restore() async {
@@ -26,11 +28,19 @@ class GoogleAuth {
   }
 
   Future<GoogleProfile?> signIn() async {
+    _lastError = null;
     try {
       final p = await gateway.signIn();
-      if (p == null || p.idToken.isEmpty) return null;
+      if (p == null) return null;
+      if (p.idToken.isEmpty) {
+        _lastError = 'ID token Google kosong sehingga sesi tidak bisa diverifikasi.';
+        return null;
+      }
       _profile = p;
       return p;
+    } on GoogleAuthFailure catch (e) {
+      _lastError = e.message;
+      return null;
     } catch (_) {
       return null; // pembatalan pengguna = tidak login, bukan error fatal
     }

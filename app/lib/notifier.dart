@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
-/// Notifikasi pengingat harian. Aman dipanggil di Linux (no-op): plugin
+/// Notifikasi pengingat harian. Aman dipanggil di desktop (no-op): plugin
 /// hanya aktif setelah initialize berhasil di platform yang mendukung.
 class ReminderNotifier {
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
@@ -15,8 +15,9 @@ class ReminderNotifier {
     const darwin = DarwinInitializationSettings();
     const settings = InitializationSettings(android: android, iOS: darwin);
     try {
-      _ready = await _plugin.initialize(settings: settings) ?? false;
-      final impl = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      _ready = await _plugin.initialize(settings) ?? false;
+      final impl = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
       await impl?.requestNotificationsPermission();
     } catch (_) {
       _ready = false;
@@ -25,22 +26,62 @@ class ReminderNotifier {
 
   Future<void> scheduleAt(int id, String title, String body, DateTime at) async {
     if (!_ready) return;
-    await _plugin.zonedSchedule(
-      id: id,
-      title: title,
-      body: body,
-      scheduledDate: tz.TZDateTime.from(at, tz.local),
-      notificationDetails: const NotificationDetails(
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'vera_reminders',
+        'Pengingat VERA',
+        channelDescription: 'Pengingat servis, pajak, dan dokumen',
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+      iOS: DarwinNotificationDetails(),
+    );
+    final tzDate = tz.TZDateTime.from(at, tz.local);
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        tzDate,
+        details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: DateTimeComponents.time,
+      );
+    } catch (_) {
+      try {
+        await _plugin.zonedSchedule(
+          id,
+          title,
+          body,
+          tzDate,
+          details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          matchDateTimeComponents: DateTimeComponents.time,
+        );
+      } catch (_) {}
+    }
+  }
+
+  Future<void> showTestNotification() async {
+    if (!_ready) return;
+    await _plugin.show(
+      9999,
+      'VERA · Tes Notifikasi',
+      'Pengingat servis, pajak, dan dokumen siap mengingatkanmu!',
+      const NotificationDetails(
         android: AndroidNotificationDetails(
-          'vera_reminders', 'Pengingat VERA',
+          'vera_reminders',
+          'Pengingat VERA',
           channelDescription: 'Pengingat servis, pajak, dan dokumen',
           importance: Importance.high,
           priority: Priority.high,
         ),
         iOS: DarwinNotificationDetails(),
       ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.time,
     );
   }
 
@@ -51,7 +92,7 @@ class ReminderNotifier {
   }
 
   Future<void> cancel(int id) async {
-    if (_ready) await _plugin.cancel(id: id);
+    if (_ready) await _plugin.cancel(id);
   }
 
   Future<void> cancelAll() async {

@@ -21,6 +21,12 @@ void main() {
     expect(a.sources.length, 1);
   });
 
+  test('Motto jumlahkan servis tanpa kata berapa (chip default)', () {
+    final a = Motto.answer('Total biaya servis?', rows, vehicleId: 1);
+    expect(a.text, contains('350000'));
+    expect(a.sources.length, 1);
+  });
+
   test('Motto odometer terakhir global', () {
     final a = Motto.answer('odometer terakhir berapa km?', rows);
     expect(a.text, contains('9999'));
@@ -30,6 +36,39 @@ void main() {
   test('Motto total semua pengeluaran', () {
     final a = Motto.answer('total pengeluaran?', rows);
     expect(a.text, contains('450000'));
+  });
+
+  test('Motto kembalikan aksi cepat untuk perintah catat', () {
+    final a = Motto.answer('catat isi bensin', rows);
+    expect(a.actions.map((e) => e.kind), contains('fuel'));
+  });
+
+  test('Motto baca pengingat aktif', () {
+    final a = Motto.answer('ada pengingat apa?', rows, reminders: [
+      {
+        'reminder': {'vehicle_id': 1, 'title': 'Ganti Oli', 'completed_at': null},
+        'days_left': 10,
+      },
+    ]);
+    expect(a.text, contains('Ganti Oli'));
+  });
+
+  test('Motto hitung interval pengisian BBM (berapa lama sekali pengisian)', () {
+    final fuelRows = [
+      {'id': 10, 'kind': 'fuel', 'date': '2026-11-01', 'vehicle_id': 1, 'amount': 50000.0, 'odometer': 5000.0},
+      {'id': 11, 'kind': 'fuel', 'date': '2026-11-08', 'vehicle_id': 1, 'amount': 50000.0, 'odometer': 5200.0},
+      {'id': 12, 'kind': 'fuel', 'date': '2026-11-15', 'vehicle_id': 1, 'amount': 50000.0, 'odometer': 5400.0},
+    ];
+    final a = Motto.answer('berapa lama sekali pengisian', fuelRows);
+    expect(a.text, contains('7.0 hari'));
+    expect(a.text, contains('200 km'));
+    expect(a.text, contains('2026-11-22'));
+    expect(a.sources.length, 3);
+  });
+
+  test('Motto dukung jawaban berbahasa Inggris saat locale en', () {
+    final a = Motto.answer('Berapa pengeluaran BBM?', rows, vehicleId: 1, locale: 'en');
+    expect(a.text, contains('Total fuel spending'));
   });
 
   test('Motto pertanyaan tak dikenal tetap ramah', () {

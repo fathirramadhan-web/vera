@@ -1,5 +1,36 @@
-/target
+# Reference & local artifacts (not part of app source)
+base/
+
+# Rust / Cargo
+/target/
+core/target/
 Cargo.lock
-*.sqlite
-*.db
+**/*.rs.bk
+
+# Databases & local environment secrets
 .env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+
+# Build packages & signing secrets
+*.apk
+*.aab
+*.ipa
+*.keystore
+*.jks
+key.properties
+
+# Logs, IDE & OS
+*.log
+*.swp
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini

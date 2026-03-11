@@ -6,7 +6,31 @@ class AssistantStore {
   static const _suggestions = 'assistant_suggestions';
   static const _draft = 'assistant_draft';
   static const _lastChat = 'assistant_last_chat';
+  static const _aiKey = 'assistant_openrouter_key';
+  static const _aiModel = 'assistant_openrouter_model';
   static const _maxSuggestions = 10;
+
+  static Future<({String apiKey, String model})> loadAiConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      apiKey: prefs.getString(_aiKey) ?? '',
+      model: prefs.getString(_aiModel) ?? 'openrouter/free',
+    );
+  }
+
+  static Future<void> saveAiConfig({String? apiKey, String? model}) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (apiKey != null) {
+      if (apiKey.trim().isEmpty) {
+        await prefs.remove(_aiKey);
+      } else {
+        await prefs.setString(_aiKey, apiKey.trim());
+      }
+    }
+    if (model != null && model.trim().isNotEmpty) {
+      await prefs.setString(_aiModel, model.trim());
+    }
+  }
 
   static Future<List<String>> suggestions() async {
     final prefs = await SharedPreferences.getInstance();
@@ -39,17 +63,27 @@ class AssistantStore {
     return prefs.getString(_draft);
   }
 
-  static Future<void> saveLastChat(List<Map<String, String>> chat) async {
+  static Future<void> saveLastChat(List<Map<String, dynamic>> chat) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
-        _lastChat, chat.map((m) => '${m['q']}\u0000${m['a']}').toList());
+      _lastChat,
+      chat.map((m) {
+        final srcs = (m['sources'] as List?)?.join('\u0001') ?? '';
+        return '${m['q']}\u0000${m['a']}\u0000$srcs';
+      }).toList(),
+    );
   }
 
-  static Future<List<Map<String, String>>> loadLastChat() async {
+  static Future<List<Map<String, dynamic>>> loadLastChat() async {
     final prefs = await SharedPreferences.getInstance();
     return (prefs.getStringList(_lastChat) ?? const []).map((s) {
       final parts = s.split('\u0000');
-      return {'q': parts.first, 'a': parts.length > 1 ? parts.last : ''};
+      final srcs = parts.length > 2 && parts[2].isNotEmpty ? parts[2].split('\u0001') : <String>[];
+      return <String, dynamic>{
+        'q': parts.first,
+        'a': parts.length > 1 ? parts[1] : '',
+        'sources': srcs,
+      };
     }).toList();
   }
 }

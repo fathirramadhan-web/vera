@@ -1,27 +1,26 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
-import 'core_api.dart';
-import 'catalog.dart';
-import 'notifier.dart';
-import 'motto_page.dart';
-import 'scan_page.dart';
-import 'history_page.dart';
-import 'attachment_sheet.dart';
-import 'theme.dart';
-import 'insight_rules.dart';
-import 'insight_chart.dart';
-import 'privacy_notices.dart';
-import 'vehicle_manager.dart';
-import 'export_rules.dart';
-import 'backup_status.dart';
-import 'debug_log.dart';
-import 'locale_store.dart';
-import 'reminder_schedule.dart';
-import 'google_auth.dart';
 import 'account_store.dart';
+import 'catalog.dart';
+import 'core_api.dart';
+import 'debug_log.dart';
+import 'feature_pages.dart';
+import 'fuel_pages.dart';
+import 'garage_pages.dart';
+import 'google_auth.dart';
+import 'history_page.dart';
+import 'insight_page.dart';
+import 'locale_store.dart';
+import 'maintenance_pages.dart';
+import 'motto_page.dart';
+import 'notifier.dart';
 import 'onboarding.dart';
+import 'reminder_schedule.dart';
+import 'settings_pages.dart';
+import 'theme.dart';
+import 'vehicle_manager.dart';
+import 'widgets/vera_widgets.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,42 +36,49 @@ class VeraApp extends StatefulWidget {
 class _VeraAppState extends State<VeraApp> {
   final _theme = ThemeController();
   final _locale = LocaleController();
+  final _prefs = AppPrefsController();
 
   @override
-  void initState() { super.initState(); _theme.load(); _theme.addListener(_onTheme);
-    _locale.load(); _locale.addListener(_onTheme); }
+  void initState() {
+    super.initState();
+    _theme.load();
+    _locale.load();
+    _prefs.load();
+    _theme.addListener(_onChanged);
+    _locale.addListener(_onChanged);
+    _prefs.addListener(_onChanged);
+  }
 
-  void _onTheme() => setState(() {});
+  void _onChanged() => setState(() {});
 
   @override
-  void dispose() { _theme.removeListener(_onTheme); _locale.removeListener(_onTheme); _theme.dispose(); _locale.dispose(); super.dispose(); }
-
-  static ThemeData _base(Brightness b) => ThemeData(
-    fontFamily: 'Sora',
-    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1B4FD8), brightness: b),
-    scaffoldBackgroundColor: b == Brightness.dark ? const Color(0xFF111114) : const Color(0xFFF5F5F7),
-    useMaterial3: true,
-    appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, elevation: 0,
-      foregroundColor: b == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)),
-    cardTheme: CardThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)), elevation: 0,
-      color: b == Brightness.dark ? const Color(0xFF1C1C1F) : Colors.white),
-  );
+  void dispose() {
+    _theme.removeListener(_onChanged);
+    _locale.removeListener(_onChanged);
+    _prefs.removeListener(_onChanged);
+    _theme.dispose();
+    _locale.dispose();
+    _prefs.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'VERA',
-    debugShowCheckedModeBanner: false,
-    theme: _base(Brightness.light),
-    darkTheme: _base(Brightness.dark),
-    themeMode: _theme.dark ? ThemeMode.dark : ThemeMode.light,
-    home: HomeScreen(theme: _theme, locale: _locale),
-  );
+        title: 'VERA',
+        debugShowCheckedModeBanner: false,
+        theme: VeraTheme.build(Brightness.light),
+        darkTheme: VeraTheme.build(Brightness.dark),
+        themeMode: _theme.themeMode,
+        home: HomeScreen(theme: _theme, locale: _locale, prefs: _prefs),
+      );
 }
 
 class HomeScreen extends StatefulWidget {
   final ThemeController theme;
   final LocaleController locale;
-  const HomeScreen({super.key, required this.theme, required this.locale});
+  final AppPrefsController prefs;
+  const HomeScreen({super.key, required this.theme, required this.locale, required this.prefs});
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -80,49 +86,71 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   CoreApi? _api;
   final GoogleAuth _auth = GoogleAuth();
+  final ReminderNotifier _notifier = ReminderNotifier();
+  final DebugLog _debugLog = DebugLog();
+
   StoredAccount? _account;
-  final _notifier = ReminderNotifier();
   List<Map<String, dynamic>> _vehicles = [];
   List<Map<String, dynamic>> _history = [];
   List<Map<String, dynamic>> _reminders = [];
   int _selected = 0;
   int _tab = 0;
-  InsightPeriod _period = InsightPeriod.bulan;
   bool _loading = true;
+  bool _fabOpen = false;
   DateTime? _lastBackup;
   String? _error;
 
   @override
-  void initState() { super.initState(); _init(); }
+  void initState() {
+    super.initState();
+    _init();
+  }
 
   Future<void> _init() async {
     try {
+      await BrandCatalog.ensureLoaded();
+      await widget.prefs.load();
       _api = CoreApi('${await PlatformEnv.dataDir()}/vera.db');
       await _notifier.init();
       await _auth.restore();
       _account = loadAccount(_api!);
       await _refresh();
-      if (mounted) await showOnboardingIfNeeded(context, onGoogleSignIn: _signInGoogle);
+      if (mounted && !widget.prefs.onboardingSeen) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => OnboardingPage(
+              theme: widget.theme,
+              locale: widget.locale,
+              prefs: widget.prefs,
+            ),
+          ),
+        );
+        await _refresh();
+      }
     } catch (e) {
-      setState(() { _error = '$e'; _loading = false; });
+      if (mounted) setState(() { _error = '$e'; _loading = false; });
     }
   }
 
   Future<void> _refresh() async {
+    if (_api == null) return;
     try {
-      _vehicles = _list(await _api!.data('vehicle.list'));
-      _history = _list(await _api!.data('history.list'));
-      _reminders = _list(await _api!.data('reminder.list'));
+      _vehicles = _list(_api!.data('vehicle.list'));
+      _history = _list(_api!.data('history.list'));
+      _reminders = _list(_api!.data('reminder.list'));
       await _loadBackupStatus();
       await _syncNotifications();
+      if (widget.prefs.primaryVehicleId != null) {
+        final idx = _vehicles.indexWhere((v) => v['id'] == widget.prefs.primaryVehicleId);
+        if (idx >= 0 && _selected >= _vehicles.length) _selected = idx;
+      }
       if (_selected >= _vehicles.length) _selected = 0;
-      setState(() { _loading = false; _error = null; });
+      if (mounted) setState(() { _loading = false; _error = null; });
     } catch (e) {
-      setState(() { _error = '$e'; _loading = false; });
+      if (mounted) setState(() { _error = '$e'; _loading = false; });
     }
   }
 
-  /// Baca waktu cadangan terakhir dari file ZIP di dataDir.
   Future<void> _loadBackupStatus() async {
     try {
       final dir = Directory(await PlatformEnv.dataDir());
@@ -134,36 +162,27 @@ class _HomeScreenState extends State<HomeScreen> {
         if (latest == null || t.isAfter(latest)) latest = t;
       }
       _lastBackup = latest;
-    } catch (_) { _lastBackup = null; }
+    } catch (_) {
+      _lastBackup = null;
+    }
   }
 
-  /// Jadwalkan ulang pengingat yang belum selesai; batalkan yang selesai.
   Future<void> _syncNotifications() async {
-    await _notifier.cancelAll();
-    final boot = <(int, String, DateTime)>[];
-    for (final row in _reminders) {
-      final r = row['reminder'] as Map<String, dynamic>;
-      final id = (r['id'] as num).toInt();
-      if (r['completed_at'] != null) continue;
-      final title = '${r['title']}';
-      final due = r['due_date'] == null ? null : DateTime.tryParse('${r['due_date']}');
-      final run = nextRun(DateTime.now(), due);
-      await _notifier.scheduleAt(id, 'VERA: $title', 'Cek catatan kendaraanmu di VERA.', run);
-      boot.add((id, title, run));
-    }
-    await _notifier.persistBoot(boot.map((e) => encodeBootReminder(e.$1, e.$2, e.$3)).join('\n'));
-  }
-
-  Future<void> _toggleReminder(Map<String, dynamic> row) async {
-    final r = row['reminder'] as Map<String, dynamic>;
-    final id = (r['id'] as num).toInt();
-    final done = r['completed_at'] != null;
     try {
-      await _api!.data(done ? 'reminder.reopen' : 'reminder.complete', {'id': id});
-      await _refresh();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-    }
+      await _notifier.cancelAll();
+      final boot = <(int, String, DateTime)>[];
+      for (final row in _reminders) {
+        final r = row['reminder'] as Map<String, dynamic>;
+        final id = (r['id'] as num).toInt();
+        if (r['completed_at'] != null) continue;
+        final title = '${r['title']}';
+        final due = r['due_date'] == null ? null : DateTime.tryParse('${r['due_date']}');
+        final run = nextRun(DateTime.now(), due, hour: widget.prefs.notifHour);
+        await _notifier.scheduleAt(id, 'VERA: $title', 'Cek catatan kendaraanmu di VERA.', run);
+        boot.add((id, title, run));
+      }
+      await _notifier.persistBoot(boot.map((e) => encodeBootReminder(e.$1, e.$2, e.$3)).join('\n'));
+    } catch (_) {}
   }
 
   static List<Map<String, dynamic>> _list(dynamic raw) =>
@@ -176,13 +195,28 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final profile = await _auth.signIn();
       if (profile == null) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Masuk dibatalkan')));
+        if (!mounted) return;
+        final err = _auth.lastError;
+        if (err != null && err.isNotEmpty) {
+          await showDialog<void>(
+            context: context,
+            builder: (_) => AlertDialog(
+              title: const Text('Masuk Google tidak tersedia'),
+              content: Text(err),
+              actions: [
+                FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Mengerti')),
+              ],
+            ),
+          );
+        } else {
+          showVeraSnack(context, 'Masuk dibatalkan');
+        }
         return;
       }
       setState(() => _account = saveAccount(_api!, profile));
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Halo, ${profile.displayName}')));
+      if (mounted) showVeraSnack(context, 'Halo, ${profile.displayName}');
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal masuk: $e')));
+      if (mounted) showVeraSnack(context, 'Gagal masuk: $e');
     }
   }
 
@@ -190,440 +224,1026 @@ class _HomeScreenState extends State<HomeScreen> {
     await _auth.signOut();
     clearAccount(_api!);
     setState(() => _account = null);
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sudah keluar')));
+    if (mounted) showVeraSnack(context, 'Sudah keluar');
   }
 
-  Future<void> _openForm(String kind) async {
-    if (_current == null && kind != 'reminder') {
-      await _openVehicleForm();
+  Future<void> _openModule(String kind, {int? overrideVehicleId}) async {
+    if (_api == null) return;
+    final vId = overrideVehicleId ?? _vehicleId;
+    if (kind == 'garage') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => GaragePage(
+            api: _api!,
+            vehicles: _vehicles,
+            history: _history,
+            prefs: widget.prefs,
+            onChanged: _refresh,
+            onQuickAction: (k, id) => _openModule(k, overrideVehicleId: id),
+          ),
+        ),
+      );
+      await _refresh();
       return;
     }
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EntryForm(
-          locale: widget.locale,      kind: kind, vehicles: _vehicles, vehicleId: _vehicleId, onSaved: _refresh,
-    )));
+    if (kind == 'add_vehicle') {
+      final created = await Navigator.of(context).push<Map<String, dynamic>>(
+        MaterialPageRoute(builder: (_) => AddVehicleWizard(api: _api!, prefs: widget.prefs)),
+      );
+      if (created != null) {
+        await _refresh();
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => VehicleDetailPage(
+              api: _api!,
+              vehicle: created,
+              history: _history,
+              prefs: widget.prefs,
+              onChanged: _refresh,
+              onQuickAction: (k, id) => _openModule(k, overrideVehicleId: id),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+      if (kind == 'fuel') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => FuelHistoryPage(
+            api: _api!,
+            vehicles: _vehicles,
+            history: _history,
+            prefs: widget.prefs,
+            locale: widget.locale,
+            initialVehicleId: vId,
+            onChanged: _refresh,
+          ),
+        ),
+      );
+      await _refresh();
+      return;
+    }
+    if (kind == 'maintenance') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => MaintenanceListPage(
+            api: _api!,
+            vehicles: _vehicles,
+            history: _history,
+            reminders: _reminders,
+            prefs: widget.prefs,
+            locale: widget.locale,
+            initialVehicleId: vId,
+            onChanged: _refresh,
+          ),
+        ),
+      );
+      await _refresh();
+      return;
+    }
+    if (kind == 'odometer') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => OdometerPage(
+            api: _api!,
+            vehicles: _vehicles,
+            history: _history,
+            prefs: widget.prefs,
+            initialVehicleId: vId,
+            onChanged: _refresh,
+          ),
+        ),
+      );
+      await _refresh();
+      return;
+    }
+    if (kind == 'tax') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TaxPage(
+            api: _api!,
+            vehicles: _vehicles,
+            history: _history,
+            prefs: widget.prefs,
+            initialVehicleId: vId,
+            onChanged: _refresh,
+          ),
+        ),
+      );
+      await _refresh();
+      return;
+    }
+    if (kind == 'expense') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ExpensePage(
+            api: _api!,
+            vehicles: _vehicles,
+            history: _history,
+            prefs: widget.prefs,
+            initialVehicleId: vId,
+            onChanged: _refresh,
+          ),
+        ),
+      );
+      await _refresh();
+      return;
+    }
+    if (kind == 'document') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => DocumentPage(
+            api: _api!,
+            vehicles: _vehicles,
+            history: _history,
+            prefs: widget.prefs,
+            initialVehicleId: vId,
+            onChanged: _refresh,
+          ),
+        ),
+      );
+      await _refresh();
+      return;
+    }
+    if (kind == 'reminder') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ReminderListPage(
+            api: _api!,
+            reminders: _reminders,
+            vehicles: _vehicles,
+            prefs: widget.prefs,
+            onChanged: _refresh,
+          ),
+        ),
+      );
+      await _refresh();
+      return;
+    }
   }
 
-  Future<void> _openMoto() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MottoPage(
-          locale: widget.locale,      history: _history, vehicles: _vehicles,
-    )));
+  Future<void> _openQuickForm(String kind) async {
+    setState(() => _fabOpen = false);
+    if (_api == null) return;
+    if (_vehicles.isEmpty) {
+      await _openModule('add_vehicle');
+      return;
+    }
+    if (kind == 'fuel') {
+      final ok = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => FuelEntryWizardPage(
+            api: _api!,
+            vehicles: _vehicles,
+            initialVehicleId: _vehicleId!,
+            prefs: widget.prefs,
+            locale: widget.locale,
+          ),
+        ),
+      );
+      if (ok == true) await _refresh();
+    } else if (kind == 'maintenance') {
+      final savedId = await Navigator.of(context).push<int>(
+        MaterialPageRoute(
+          builder: (_) => MaintenanceWizardPage(
+            api: _api!,
+            vehicles: _vehicles,
+            initialVehicleId: _vehicleId!,
+            prefs: widget.prefs,
+            locale: widget.locale,
+          ),
+        ),
+      );
+      if (savedId != null) await _refresh();
+    } else {
+      await _openModule(kind);
+    }
   }
 
-  Future<void> _openVehicleForm() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => VehicleForm(onSaved: _refresh)));
-  }
-
-  Future<void> _pickVehicle() async {
-    final i = await showModalBottomSheet<int>(context: context, builder: (_) => SafeArea(child: ListView(children: [
-      const Padding(padding: EdgeInsets.all(16), child: Text('Pilih kendaraan', style: TextStyle(fontWeight: FontWeight.bold))),
-      for (var n = 0; n < _vehicles.length; n++)
-        ListTile(leading: Icon(n == _selected ? Icons.check_circle : Icons.radio_button_unchecked),
-          title: Text(_name(_vehicles[n])),
-          subtitle: Text('${_vehicles[n]['brand']} ${_vehicles[n]['model']}'),
-          onTap: () => Navigator.pop(context, n)),
-    ])));
-    if (i != null && i != _selected) setState(() => _selected = i);
+  Future<void> _openMotto() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MottoPage(
+          locale: widget.locale,
+          history: _history,
+          vehicles: _vehicles,
+          reminders: _reminders,
+          onSignInGoogle: _signInGoogle,
+          onOpenAction: (kind) => _openModule(kind),
+          isSignedIn: _account != null,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      appBar: AppBar(title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('VERA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12, color: Color(0xFF1B4FD8))),
-        InkWell(onTap: _vehicles.isEmpty ? null : _pickVehicle, child: Row(children: [
-          Text(_current == null ? 'Kendaraanmu, terawat.' : 'Halo, ${_name(_current!)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-          if (_vehicles.length > 1) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.arrow_drop_down)),
-        ])),
-      ]), actions: [IconButton(onPressed: () => widget.theme.setDark(!widget.theme.dark), icon: Icon(widget.theme.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined))]),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => showModalBottomSheet(context: context, builder: (_) => AddSheet(onSelect: _openForm)),
-        child: const Icon(Icons.add, size: 32),
+      extendBody: true,
+      floatingActionButton: _floatingMottoFab(context),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endDocked,
+      bottomNavigationBar: _floatingNavDock(context),
+      body: Stack(
+        children: [
+          SafeArea(
+            bottom: false,
+            child: _loading
+                ? const Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('VERA', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22, letterSpacing: 2, color: VeraColors.primary)),
+                        SizedBox(height: 16),
+                        CircularProgressIndicator(),
+                      ],
+                    ),
+                  )
+                : _error != null
+                    ? _errorView()
+                    : IndexedStack(
+                        index: _tab,
+                        children: [
+                          _home(context),
+                          HistoryPage(
+                            api: _api,
+                            items: _history,
+                            vehicles: _vehicles,
+                            locale: widget.locale,
+                            vehicleId: _vehicleId,
+                            onChanged: _refresh,
+                          ),
+                          InsightPage(
+                            api: _api,
+                            vehicles: _vehicles,
+                            history: _history,
+                            prefs: widget.prefs,
+                            locale: widget.locale.locale,
+                            selectedVehicleId: _vehicleId,
+                            onSelectVehicle: (id) {
+                              final i = _vehicles.indexWhere((v) => v['id'] == id);
+                              if (i >= 0) setState(() => _selected = i);
+                            },
+                          ),
+                          SettingsPage(
+                            api: _api,
+                            theme: widget.theme,
+                            locale: widget.locale,
+                            prefs: widget.prefs,
+                            account: _account,
+                            lastBackup: _lastBackup,
+                            history: _history,
+                            debugLog: _debugLog,
+                            notifier: _notifier,
+                            onSignInGoogle: _signInGoogle,
+                            onSignOutGoogle: _signOutGoogle,
+                            onManageVehicles: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => VehicleManager(
+                                  vehicles: _vehicles,
+                                  currentId: _vehicleId,
+                                  onRename: (id, nick) async {
+                                    _api!.data('vehicle.rename', {'id': id, 'nickname': nick});
+                                    await _refresh();
+                                  },
+                                  onRemove: (id) async {
+                                    _api!.data('vehicle.remove', {'id': id});
+                                    await _refresh();
+                                  },
+                                ),
+                              ),
+                            ),
+                            onAddVehicle: () => _openModule('add_vehicle'),
+                            onOpenReminders: () => _openModule('reminder'),
+                            onRefresh: _refresh,
+                            getDataDir: PlatformEnv.dataDir,
+                          ),
+                        ],
+                      ),
+          ),
+          if (_fabOpen) _fabMenuOverlay(isDark),
+        ],
       ),
-      bottomNavigationBar: NavigationBar(selectedIndex: _tab, onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: [
-          NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: tr('Beranda', widget.locale.locale)),
-          NavigationDestination(icon: const Icon(Icons.history_outlined), label: tr('Riwayat', widget.locale.locale)),
-          NavigationDestination(icon: const Icon(Icons.insights_outlined), label: tr('Insight', widget.locale.locale)),
-          NavigationDestination(icon: const Icon(Icons.settings_outlined), label: tr('Pengaturan', widget.locale.locale)),
-        ]),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('$_error', textAlign: TextAlign.center)))
-              : IndexedStack(index: _tab, children: [_home(), _historyPage(), _insight(), _settings()]),
     );
   }
 
-  Widget _home() {
-    if (_current == null) return _empty();
-    final reminders = _reminders.where((r) => (r['reminder']['vehicle_id'] as num).toInt() == _vehicleId).toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
-      SizedBox(height: 48, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: _vehicles.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) => ChoiceChip(label: Text(_name(_vehicles[i])), selected: i == _selected, onSelected: (_) => setState(() => _selected = i)))),
-      const SizedBox(height: 16),
-      if (reminders.isNotEmpty) _reminderCard(reminders.first),
-      const SizedBox(height: 16),
-      Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('ODOMETER TERAKHIR', style: TextStyle(fontSize: 11, color: Colors.grey, letterSpacing: 1.2)),
-        const SizedBox(height: 4),
-        Text('${(_current!['current_odometer'] as num?)?.toInt() ?? (_current!['initial_odometer'] as num?)?.toInt() ?? 0} km',
-            style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold)),
-        Text('${_current!['brand']} ${_current!['model']}', style: const TextStyle(color: Colors.grey)),
-      ]))),
-      const SizedBox(height: 20),
-      const Text('Akses cepat', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-      const SizedBox(height: 8),
-      GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 4,
-        children: _quick.map((q) => InkWell(onTap: () => _openForm(q.$1), borderRadius: BorderRadius.circular(12), child: Padding(padding: const EdgeInsets.all(6), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Image.asset('assets/icons/${q.$5}', width: 48, height: 48, fit: BoxFit.contain),
-          const SizedBox(height: 6), Text(q.$4, style: const TextStyle(fontSize: 12)),
-        ])))).toList()),
-      const SizedBox(height: 16),
-      Card(child: InkWell(onTap: _openMoto, borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
-        Image.asset('assets/otto/otto_avatar.webp', width: 56, height: 56, fit: BoxFit.contain),
-        const SizedBox(width: 16), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Tanya Motto', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4), Text('Jawaban dari catatanmu, lengkap dengan sumber.', style: const TextStyle(color: Colors.grey, fontSize: 13)),
-        ])), const Icon(Icons.chevron_right),
-      ])))),
-      if (_history.isNotEmpty) Card(child: InkWell(onTap: () => setState(() => _tab = 1), borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
-        const Icon(Icons.history), const SizedBox(width: 16),
-        Expanded(child: Text('${_kindLabel(_history.first['kind'])} · ${_history.first['date']}')), const Icon(Icons.chevron_right),
-      ])))),
-    ]);
+  Widget _errorView() => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('VERA', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22, color: VeraColors.primary)),
+              const SizedBox(height: 10),
+              Text('$_error', textAlign: TextAlign.center),
+            ],
+          ),
+        ),
+      );
+
+  Widget _floatingNavDock(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 88, 14),
+      child: Container(
+        decoration: BoxDecoration(
+          color: isDark ? VeraColors.surfaceDark : Colors.white,
+          borderRadius: BorderRadius.circular(32),
+          border: Border.all(color: isDark ? VeraColors.borderDark : VeraColors.borderLight),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(32),
+          child: NavigationBar(
+            height: 64,
+            backgroundColor: Colors.transparent,
+            indicatorColor: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
+            selectedIndex: _tab,
+            labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+            onDestinationSelected: (i) => setState(() {
+              _fabOpen = false;
+              _tab = i;
+            }),
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: const Icon(Icons.home_rounded, color: VeraColors.primary),
+                label: tr('Beranda', widget.locale.locale),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.calendar_today_outlined),
+                selectedIcon: const Icon(Icons.calendar_today_rounded, color: VeraColors.primary),
+                label: tr('Riwayat', widget.locale.locale),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.bar_chart_outlined),
+                selectedIcon: const Icon(Icons.bar_chart_rounded, color: VeraColors.primary),
+                label: tr('Insight', widget.locale.locale),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.settings_outlined),
+                selectedIcon: const Icon(Icons.settings_rounded, color: VeraColors.primary),
+                label: tr('Pengaturan', widget.locale.locale),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
-  Widget _empty() => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-    const Text('🚗', style: TextStyle(fontSize: 64)), const SizedBox(height: 16),
-    const Text('Mulai garasimu', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-    const Padding(padding: EdgeInsets.symmetric(horizontal: 40), child: Text('Tambah kendaraan pertama untuk mencatat perjalanan & biaya.', textAlign: TextAlign.center)),
-    const SizedBox(height: 24),
-    FilledButton.icon(onPressed: _openVehicleForm, icon: const Icon(Icons.add), label: Text(tr('Tambah kendaraan', widget.locale.locale))),
-  ]));
-
-  Widget _reminderCard(Map<String, dynamic> row) {
-    final r = row['reminder'];
-    final days = (row['days_left'] as num?)?.toInt();
-    return Card(color: const Color(0xFFFFF4E5), child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-      const Icon(Icons.notifications_active_outlined, color: Color(0xFFD97706)), const SizedBox(width: 12),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${r['title']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-        Text(days == null ? 'Perlu diperiksa' : '$days hari lagi', style: const TextStyle(color: Color(0xFFB45309))),
-      ])),
-      TextButton(onPressed: _openReminders, child: Text(tr('Lihat', widget.locale.locale))),
-    ])));
+  Widget _floatingMottoFab(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: FloatingActionButton(
+        elevation: 4,
+        backgroundColor: _fabOpen ? VeraColors.slateDark : VeraColors.primary,
+        shape: const CircleBorder(),
+        onPressed: () => setState(() => _fabOpen = !_fabOpen),
+        child: _fabOpen
+            ? const Icon(Icons.close, color: Colors.white, size: 28)
+            : Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: VeraMascot(pose: MottoPose.avatar, size: 46, circleAvatar: true),
+                  ),
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: VeraColors.primary, width: 2),
+                      ),
+                      child: const Icon(Icons.add, size: 14, color: VeraColors.primary),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
   }
 
-  Future<void> _openReminders() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReminderPage(
-      reminders: _reminders, vehicles: _vehicles, onToggle: _toggleReminder,
-      onAdd: () => _openForm('reminder'),
-    )));
+  Widget _fabMenuOverlay(bool isDark) {
+    final loc = widget.locale.locale;
+    final actions = [
+      ('fuel', tr('Isi BBM', loc), Icons.local_gas_station_rounded, VeraColors.catFuel),
+      ('odometer', tr('Odometer', loc), Icons.speed_rounded, VeraColors.catOdometer),
+      ('maintenance', tr('Perawatan', loc), Icons.build_rounded, VeraColors.catService),
+      ('expense', tr('Pengeluaran', loc), Icons.payments_rounded, VeraColors.catExpense),
+      ('tax', tr('Pajak', loc), Icons.receipt_long_rounded, VeraColors.catTax),
+      ('document', tr('Dokumen', loc), Icons.folder_rounded, VeraColors.catDocument),
+    ];
+
+    return GestureDetector(
+      onTap: () => setState(() => _fabOpen = false),
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.48),
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 102),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    VeraCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Text(
+                        '${tr('Mau dibantu nyatet apa hari ini', loc)}, ${widget.prefs.userName}?',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const VeraMascot(pose: MottoPose.wave, size: 112),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final a in actions) ...[
+                    VeraCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      onTap: () => _openQuickForm(a.$1),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: a.$4.withValues(alpha: 0.14),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(a.$3, color: a.$4, size: 17),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(a.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
-  Widget _historyPage() => HistoryPage(api: _api, items: _history, vehicles: _vehicles, locale: widget.locale,
-    vehicleId: _vehicleId, onChanged: _refresh);
+  Widget _home(BuildContext context) {
+    final loc = widget.locale.locale;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('VERA', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 2, color: VeraColors.primary)),
+                Text('${tr('Halo', loc)}, ${widget.prefs.userName}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                Text(formatTodayHeader(DateTime.now(), locale: loc),
+                    style: TextStyle(fontSize: 12, color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight)),
+              ],
+            ),
+          ),
+          VeraCard(
+            padding: const EdgeInsets.all(10),
+            onTap: () => widget.theme.setDark(!widget.theme.dark),
+            child: Icon(widget.theme.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, size: 22),
+          ),
+        ],
+      ),
+    );
 
-  Widget _insight() {
-    if (_vehicleId == null) return const Center(child: Text('Tambah kendaraan untuk melihat insight.'));
+    if (_current == null) {
+      return Column(
+        children: [
+          header,
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const VeraMascot(pose: MottoPose.car, size: 150),
+                    const SizedBox(height: 16),
+                    Text(tr('Belum ada kendaraan', loc), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    Text(
+                      tr('Tambahkan kendaraan pertamamu untuk mulai mencatat.', loc),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: () => _openModule('add_vehicle'),
+                      icon: const Icon(Icons.add),
+                      label: Text(tr('Tambah Kendaraan', loc)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final v = _current!;
+    final vId = _vehicleId!;
+    final reminders = _reminders
+        .where((r) => (r['reminder']['vehicle_id'] as num).toInt() == vId && r['reminder']['completed_at'] == null)
+        .toList();
+    final odo = (v['current_odometer'] as num?)?.toDouble() ?? (v['initial_odometer'] as num?)?.toDouble() ?? 0;
+
     final now = DateTime.now();
-    final range = insightRange(_period, now);
-    final from = range.from.toIso8601String().substring(0, 10);
-    final to = range.to.toIso8601String().substring(0, 10);
-    final tank = _history.where((h) => h['kind'] == 'fuel').isEmpty
-        ? 0.0
-        : ((_history.firstWhere((h) => h['kind'] == 'fuel')['liters'] as num?) ?? 0.0).toDouble();
-    final summaryFuture = _api!.data('insight.summary', {'vehicle_id': _vehicleId, 'from': from, 'to': to});
-    final estimateFuture = tank > 0
-        ? _api!.data('insight.estimate', {'vehicle_id': _vehicleId, 'tank_liters': tank, 'today': to})
-        : Future.value(null);
-    return FutureBuilder<List<dynamic>>(future: Future.wait([summaryFuture, estimateFuture]),
-      builder: (context, snap) {
-        if (snap.hasError) return Center(child: Text('${snap.error}'));
-        final d = (snap.data?[0] as Map<String, dynamic>?) ?? {};
-        final est = snap.data?[1] as Map<String, dynamic>?;
-        final days = est == null ? null : (est['days_to_next_fill'] as num?)?.toDouble();
-        return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
-          const Text('Insight', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-          const Text('Ringkasan biaya dan penggunaan', style: TextStyle(color: Colors.grey)), const SizedBox(height: 12),
-          SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-            for (final p in InsightPeriod.values)
-              Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
-                label: Text(_periodLabel(p)), selected: _period == p,
-                onSelected: (_) => setState(() => _period = p))),
-          ])), const SizedBox(height: 8),
-          _stat('${range.label} — total biaya', _money(d['total_cost']), Icons.payments_outlined),
-          _stat('Jarak', '${(d['distance_km'] as num?)?.toInt() ?? 0} km', Icons.route_outlined),
-          _stat('Efisiensi', d['avg_km_per_liter'] == null ? '—' : '${(d['avg_km_per_liter'] as num).toStringAsFixed(1)} km/L', Icons.local_gas_station_outlined),
-          _stat('Biaya per km', d['cost_per_km'] == null ? '—' : _money(d['cost_per_km']), Icons.savings_outlined),
-          _stat('Perkiraan isi berikutnya', nextFillText(days) ?? '—', Icons.local_gas_station_outlined),
-          const SizedBox(height: 16),
-          const Text('Biaya per bulan', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Card(child: Padding(padding: const EdgeInsets.all(16),
-            child: CostChart(months: monthlyCost(_history.where((h) => h['vehicle_id'] == _vehicleId).toList(), now.year)))),
-        ]);
-      });
-  }
+    final monthPrefix = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    final monthRows = _history.where((h) => h['vehicle_id'] == vId && '${h['date']}'.startsWith(monthPrefix)).toList();
+    final fuelTotal = monthRows.where((h) => h['kind'] == 'fuel').fold<double>(0, (s, r) => s + ((r['amount'] as num?)?.toDouble() ?? 0));
+    final maintTotal = monthRows.where((h) => h['kind'] == 'maintenance').fold<double>(0, (s, r) => s + ((r['amount'] as num?)?.toDouble() ?? 0));
+    final otherTotal = monthRows
+        .where((h) => h['kind'] != 'fuel' && h['kind'] != 'maintenance')
+        .fold<double>(0, (s, r) => s + ((r['amount'] as num?)?.toDouble() ?? 0));
+    final grandTotal = fuelTotal + maintTotal + otherTotal;
 
-  String _periodLabel(InsightPeriod p) => switch (p) {
-    InsightPeriod.minggu => 'Minggu',
-    InsightPeriod.bulan => 'Bulan',
-    InsightPeriod.tahun => 'Tahun',
-  };
-
-  Widget _stat(String label, String value, IconData icon) => Card(margin: const EdgeInsets.only(bottom: 8),
-    child: ListTile(leading: Icon(icon, color: const Color(0xFF1B4FD8)), title: Text(label, style: const TextStyle(color: Colors.grey)),
-      trailing: Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18))));
-
-  void _manageVehicles() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VehicleManager(
-    vehicles: _vehicles, currentId: _vehicleId,
-    onRename: (id, nickname) async { await _api!.data('vehicle.rename', {'id': id, 'nickname': nickname}); await _refresh(); },
-    onRemove: (id) async { await _api!.data('vehicle.remove', {'id': id}); await _refresh(); },
-  )));
-
-  Widget _settings() => ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
-    const Text('Pengaturan', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)), const SizedBox(height: 20),
-    Card(child: Column(children: [
-      ListTile(leading: const Icon(Icons.directions_car_outlined), title: Text(tr('Kendaraan', widget.locale.locale)), trailing: const Icon(Icons.chevron_right), onTap: _manageVehicles),
-    ListTile(leading: const Icon(Icons.add_circle_outline), title: const Text('Tambah kendaraan baru'), onTap: _openVehicleForm),
-      ListTile(leading: const Icon(Icons.notifications_outlined), title: Text(tr('Pengingat', widget.locale.locale)), trailing: const Icon(Icons.chevron_right), onTap: _openReminders),
-      ListTile(leading: const Icon(Icons.table_chart_outlined), title: Text(tr('Ekspor CSV', widget.locale.locale)), subtitle: const Text('Unduh riwayat sebagai CSV'), onTap: _exportCsv),
-      ListTile(leading: const Icon(Icons.backup_outlined), title: Text(tr('Cadangkan data', widget.locale.locale)),
-        subtitle: Text(formatBackupStatus(_lastBackup)), trailing: const Icon(Icons.chevron_right), onTap: _backup),
-      ListTile(leading: const Icon(Icons.restore_outlined), title: Text(tr('Pulihkan data', widget.locale.locale)), subtitle: const Text('Ganti data dari file cadangan'), trailing: const Icon(Icons.chevron_right), onTap: _restore),
-      ListTile(leading: const Icon(Icons.account_circle_outlined), title: Text(_account == null ? 'Masuk dengan Google' : 'Akun Google'),
-      subtitle: Text(_account == null ? 'Opsional · sinkron riwayat antar perangkat' : '${_account!.displayName} · ${_account!.email}'),
-      trailing: _account == null ? const Icon(Icons.login) : const Icon(Icons.logout),
-      onTap: _account == null ? _signInGoogle : _signOutGoogle),
-      ListTile(leading: const Icon(Icons.bug_report_outlined), title: const Text('Ekspor log debug'),
-        subtitle: const Text('Simpan log diagnostik ke file'), onTap: _exportDebugLog),
-      ListTile(leading: const Icon(Icons.help_outline), title: Text(tr('Bantuan & privasi', widget.locale.locale)), trailing: const Icon(Icons.chevron_right), onTap: _help),
-      ListTile(leading: const Icon(Icons.delete_forever_outlined), title: Text(tr('Hapus semua data', widget.locale.locale)), subtitle: Text(tr('Tidak bisa dibatalkan', widget.locale.locale)), onTap: _wipe),
-      ListTile(leading: Icon(widget.theme.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined), title: Text(tr('Tema gelap', widget.locale.locale)), trailing: Switch(value: widget.theme.dark, onChanged: widget.theme.setDark)),
-      ListTile(leading: const Icon(Icons.language), title: const Text('Bahasa / Language'),
-        subtitle: Text(widget.locale.locale == 'id' ? 'Indonesia' : 'English'),
-        trailing: DropdownButton<String>(value: widget.locale.locale,
-          items: const [DropdownMenuItem(value: 'id', child: Text('Indonesia')),
-                        DropdownMenuItem(value: 'en', child: Text('English'))],
-          onChanged: (v) { if (v != null) widget.locale.setLocale(v); })),
-      ListTile(leading: const Icon(Icons.info_outline), title: Text(tr('Tentang & lisensi', widget.locale.locale)), subtitle: const Text('VERA 0.1.0 · MIT'), onTap: _about),
-      const ListTile(title: Text('Vehicle Expense Reminder Assistant · offline-first')),
-    ])),
-  ]);
-
-  Future<void> _help() async {
-    await showDialog<void>(context: context, builder: (_) => AlertDialog(
-      title: Text(tr('Bantuan & privasi', widget.locale.locale)),
-      content: const SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Cara pakai', style: TextStyle(fontWeight: FontWeight.bold)),
-        SizedBox(height: 6),
-        Text('1. Tambah kendaraan di Pengaturan → Kendaraan.\n'
-             '2. Catat BBM, servis, biaya, pajak, dan dokumen lewat tombol +.\n'
-             '3. Pindai QR SPBU atau foto struk untuk mengisi form otomatis.\n'
-             '4. Buka Riwayat untuk mengedit atau menghapus catatan.\n'
-             '5. Cadangkan data secara berkala ke file ZIP.'),
-        SizedBox(height: 16),
-        Text('Privasi', style: TextStyle(fontWeight: FontWeight.bold)),
-        SizedBox(height: 6),
-        Text('Semua catatan disimpan di perangkatmu. VERA tidak mengirim data ke server. '
-             'Motto menjawab hanya dari riwayat lokal dan menyertakan sumbernya. '
-             'Cadangan ZIP dibuat olehmu dan tidak diunggah otomatis.'),
-        SizedBox(height: 16),
-        Text('Lisensi', style: TextStyle(fontWeight: FontWeight.bold)),
-        SizedBox(height: 6),
-        Text('MIT License. Lib Rust (vera-core) dan aplikasi Flutter VERA.'),
-      ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Tutup', widget.locale.locale)))],
-    ));
-  }
-
-  Future<void> _wipe() async {
-    final controller = TextEditingController();
-    final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
-      title: const Text('Hapus semua data?'),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Seluruh kendaraan, catatan, pengingat, dan lampiran akan dihapus permanen. '
-            'Buat cadangan dulu bila perlu. Ketik HAPUS untuk melanjutkan.'),
-        const SizedBox(height: 12),
-        TextField(controller: controller, decoration: const InputDecoration(labelText: 'Ketik HAPUS', border: OutlineInputBorder())),
-      ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', widget.locale.locale))),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hapus semua'))],
-    ));
-    if (ok != true) return;
-    if (controller.text.trim().toUpperCase() != 'HAPUS') {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Konfirmasi salah, data tidak dihapus')));
-      return;
-    }
-    try {
-      await _api!.data('data.wipe');
-      await _refresh();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Semua data dihapus')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-    }
-  }
-
-  Future<void> _backup() async {
-    final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
-      title: Text(tr('Cadangkan data', widget.locale.locale)),
-      content: const Text(backupUnencryptedWarning),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', widget.locale.locale))),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Lanjut', widget.locale.locale)))],
-    ));
-    if (ok != true) return;
-    try {
-      final dir = await PlatformEnv.dataDir();
-      final b64 = await _api!.data('backup.export', {'attachments_dir': dir}) as String;
-      final path = '$dir/vera-backup-${DateTime.now().toIso8601String().substring(0, 10)}.zip';
-      await File(path).writeAsBytes(base64Decode(b64));
-      await _loadBackupStatus();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cadangan tersimpan di $path')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-    }
-  }
-
-  final DebugLog _debugLog = DebugLog();
-
-  Future<void> _exportDebugLog() async {
-    _debugLog.add('info', 'Pengguna mengekspor log debug');
-    final f = await _debugLog.exportToFile();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Log tersimpan: ${f.path}')));
-  }
-
-  Future<void> _exportCsv() async {
-    try {
-      final dir = await PlatformEnv.dataDir();
-      final rows = _history.map((h) => <String, dynamic>{
-        'kind': h['kind'],
-        'date': h['date'],
-        'vehicle_id': h['vehicle']?['id'],
-        'amount': h['data']?['amount'],
-        'notes': h['data']?['notes'],
-      }).toList();
-      final path = '$dir/vera-riwayat-${DateTime.now().toIso8601String().substring(0, 10)}.csv';
-      await File(path).writeAsString(toCsv(rows));
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('CSV tersimpan di $path')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-    }
-  }
-
-  void _about() => showDialog<void>(context: context, builder: (_) => AlertDialog(
-    title: const Text('Tentang VERA'),
-    content: const SingleChildScrollView(child: Text(
-      'VERA 0.1.0 — Vehicle Expense Reminder Assistant.\n\n'
-      'Aplikasi pencatat BBM, odometer, servis, pajak, dokumen, dan pengingat. '
-      'Seluruh data disimpan lokal di perangkat (offline-first).\n\n'
-      'Lisensi: MIT. Dibangun dengan Flutter + Rust (SQLite via rusqlite).')),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Tutup', widget.locale.locale)))],
-  ));
-
-  Future<void> _restore() async {
-    final controller = TextEditingController();
-    final confirmed = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
-      title: Text(tr('Pulihkan data', widget.locale.locale)),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('Ini MENGHAPUS semua catatan saat ini lalu menggantinya dari file cadangan. Pastikan kamu sudah membuat cadangan.'),
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 110),
+      children: [
+        header,
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            children: [
+              for (var i = 0; i < _vehicles.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: () => setState(() => _selected = i),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: i == _selected
+                            ? VeraColors.slateDark
+                            : (isDark ? VeraColors.surfaceDark : Colors.white),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: isDark ? VeraColors.borderDark : VeraColors.borderLight),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          VeraMascot(pose: vehicleMascotPose(_vehicles[i]), size: 22),
+                          const SizedBox(width: 6),
+                          Text(
+                            vehicleDisplayName(_vehicles[i]),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              color: i == _selected ? Colors.white : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              VeraCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                onTap: () => _openModule('add_vehicle'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.add, size: 16, color: VeraColors.primary),
+                    const SizedBox(width: 4),
+                    Text(tr('Tambah', loc), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 16),
-        TextField(controller: controller, decoration: const InputDecoration(labelText: 'Path file .zip', border: OutlineInputBorder())),
-      ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', widget.locale.locale))),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Pulihkan', widget.locale.locale)))],
-    ));
-    if (confirmed != true) return;
-    try {
-      final file = File(controller.text.trim());
-      final b64 = base64Encode(await file.readAsBytes());
-      final dir = await PlatformEnv.dataDir();
-      await _api!.data('backup.import', {'base64': b64, 'attachments_dir': dir});
-      await _refresh();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Data berhasil dipulihkan')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal memulihkan: $e')));
-    }
-  }
-
-  @override
-  void dispose() { _api?.dispose(); super.dispose(); }
-}
-
-const _quick = [
-  ('garage', Icons.directions_car_filled_outlined, Color(0xFF2563EB), 'Garasi', 'menu_garage.webp'),
-  ('maintenance', Icons.build_outlined, Color(0xFF7C3AED), 'Rawat', 'menu_maintenance.webp'),
-  ('reminder', Icons.notifications_none_outlined, Color(0xFFD97706), 'Ingat', 'menu_reminder.webp'),
-  ('fuel', Icons.local_gas_station_outlined, Color(0xFF16A34A), 'BBM', 'menu_fuel.webp'),
-  ('odometer', Icons.speed_outlined, Color(0xFF0891B2), 'Odom.', 'menu_odometer.webp'),
-  ('tax', Icons.receipt_long_outlined, Color(0xFFDC2626), 'Pajak', 'menu_tax.webp'),
-  ('expense', Icons.account_balance_wallet_outlined, Color(0xFFDB2777), 'Biaya', 'menu_expenses.webp'),
-  ('document', Icons.folder_outlined, Color(0xFF4B5563), 'Dok.', 'menu_documents.webp'),
-];
-
-String _name(Map<String, dynamic> v) => (v['nickname']?.isNotEmpty ?? false) ? v['nickname'] : '${v['model'] ?? ''}';
-String _money(dynamic n) => 'Rp${((n as num?)?.toInt() ?? 0).toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}';
-String _kindLabel(dynamic k) => const {'fuel': 'Isi BBM', 'odometer': 'Odometer', 'maintenance': 'Perawatan', 'expense': 'Pengeluaran', 'tax': 'Pajak', 'document': 'Dokumen', 'reminder': 'Pengingat'}[k] ?? '$k';
-
-class ReminderPage extends StatefulWidget {
-  final List<Map<String, dynamic>> reminders;
-  final List<Map<String, dynamic>> vehicles;
-  final Future<void> Function(Map<String, dynamic>) onToggle;
-  final VoidCallback onAdd;
-  const ReminderPage({super.key, required this.reminders, required this.vehicles, required this.onToggle, required this.onAdd});
-
-  @override
-  State<ReminderPage> createState() => _ReminderPageState();
-}
-
-class _ReminderPageState extends State<ReminderPage> {
-  String _filter = 'all';
-
-  @override
-  Widget build(BuildContext context) {
-    final pending = widget.reminders.where((r) => r['reminder']['completed_at'] == null).toList();
-    final done = widget.reminders.where((r) => r['reminder']['completed_at'] != null).toList();
-    final items = _filter == 'all' ? [...pending, ...done] : _filter == 'pending' ? pending : done;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Pengingat', style: TextStyle(fontWeight: FontWeight.bold))),
-      floatingActionButton: FloatingActionButton(onPressed: widget.onAdd, child: const Icon(Icons.add)),
-      body: ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), children: [
-        const Text('Ada yang perlu ditindak?', style: TextStyle(fontSize: 16, color: Colors.grey)), const SizedBox(height: 16),
-        SegmentedButton<String>(segments: [
-          ButtonSegment(value: 'all', label: Text('Semua ${widget.reminders.length}')),
-          ButtonSegment(value: 'pending', label: Text('Perlu ${pending.length}')),
-          ButtonSegment(value: 'done', label: Text('Selesai ${done.length}')),
-        ], selected: {_filter}, onSelectionChanged: (s) => setState(() => _filter = s.first)),
-        const SizedBox(height: 20),
-        if (items.isEmpty) const Padding(padding: EdgeInsets.only(top: 80), child: Center(child: Text('Belum ada pengingat.')))
-        else ...items.map(_tile),
-      ]),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: _heroReminderCard(context, v, reminders),
+        ),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: InkWell(
+            onTap: () => _openModule('odometer'),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Odometer', style: TextStyle(color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight)),
+                Text(formatKm(odo, unit: widget.prefs.distanceUnit),
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: VeraCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var row = 0; row < 2; row++) ...[
+                  if (row > 0) const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (final q in _quickMenu.skip(row * 4).take(4))
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => _openModule(q.$1),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: q.$3.withValues(alpha: isDark ? 0.2 : 0.12),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Icon(q.$2, color: q.$3, size: 22),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    tr(q.$4, loc),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: isDark
+                    ? const [Color(0xFF12363B), Color(0xFF0E2430)]
+                    : const [Color(0xFFE0F5F2), Color(0xFFD1EFEA)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: VeraColors.primary.withValues(alpha: 0.2)),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: _openMotto,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(tr('Ada yang mau\nditanyain?', loc),
+                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.2)),
+                          const SizedBox(height: 6),
+                          Text(
+                            tr('Motto jawab dari catatan kendaraanmu.', loc),
+                            style: TextStyle(fontSize: 12, color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: isDark ? VeraColors.primary : Colors.white,
+                              borderRadius: BorderRadius.circular(22),
+                            ),
+                            child: Text(
+                              tr('Tanya Motto', loc),
+                              style: TextStyle(
+                                color: isDark ? Colors.white : VeraColors.primaryDark,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const VeraMascot(pose: MottoPose.wave, size: 108),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: VeraCard(
+            onTap: () => setState(() => _tab = 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      loc == 'en'
+                          ? '${formatMonthYear(monthPrefix, locale: loc).split(' ').first} expenses'
+                          : 'Pengeluaran ${formatMonthYear(monthPrefix).split(' ').first}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  formatMoney(grandTotal, currency: widget.prefs.currency),
+                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SizedBox(
+                    height: 8,
+                    child: grandTotal <= 0
+                        ? Container(color: isDark ? VeraColors.borderDark : VeraColors.borderLight)
+                        : Row(
+                            children: [
+                              if (fuelTotal > 0)
+                                Expanded(
+                                  flex: fuelTotal.round().clamp(1, 1000000),
+                                  child: Container(color: VeraColors.accent),
+                                ),
+                              if (maintTotal > 0)
+                                Expanded(
+                                  flex: maintTotal.round().clamp(1, 1000000),
+                                  child: Container(color: VeraColors.primaryDark),
+                                ),
+                              if (otherTotal > 0)
+                                Expanded(
+                                  flex: otherTotal.round().clamp(1, 1000000),
+                                  child: Container(color: VeraColors.warning),
+                                ),
+                            ],
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _legendRow(VeraColors.accent, tr('BBM', loc), formatMoney(fuelTotal, currency: widget.prefs.currency)),
+                const SizedBox(height: 6),
+                _legendRow(VeraColors.primaryDark, tr('Perawatan', loc), formatMoney(maintTotal, currency: widget.prefs.currency)),
+                const SizedBox(height: 6),
+                _legendRow(VeraColors.warning, tr('Lainnya', loc), formatMoney(otherTotal, currency: widget.prefs.currency)),
+              ],
+            ),
+          ),
+        ),
+        if (_history.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(tr('Aktivitas terbaru', loc), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                TextButton(
+                  onPressed: () => setState(() => _tab = 1),
+                  child: Text(tr('Lihat semua', loc), style: const TextStyle(color: VeraColors.primary, fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
+          ),
+          for (final h in _history.where((e) => e['vehicle_id'] == vId).take(3))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: VeraCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                onTap: () => setState(() => _tab = 1),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: (kindColors[h['kind']] ?? VeraColors.primary).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(kindIcons[h['kind']] ?? Icons.history, color: kindColors[h['kind']] ?? VeraColors.primary, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(h['title']?.toString() ?? kindLabels[h['kind']] ?? '${h['kind']}',
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                          Text(formatDateShort('${h['date']}'), style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
+                        ],
+                      ),
+                    ),
+                    if (h['amount'] != null)
+                      Text(formatMoney(h['amount'], currency: widget.prefs.currency),
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
     );
   }
 
-  Widget _tile(Map<String, dynamic> row) {
-    final r = row['reminder'] as Map<String, dynamic>;
-    final isDone = r['completed_at'] != null;
-    final vehicle = widget.vehicles.where((v) => v['id'] == r['vehicle_id']).firstOrNull;
-    final days = row['days_left'] as num?;
-    final label = vehicle == null ? '' : '${vehicle['brand']} ${vehicle['model']}';
-    final due = isDone ? 'Selesai' : (days == null ? 'Perlu diperiksa' : '$days hari lagi');
-    return Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
-      leading: CircleAvatar(backgroundColor: isDone ? const Color(0xFFDCFCE7) : const Color(0xFFFFEDD5),
-        child: Icon(isDone ? Icons.check_circle : Icons.notifications_active, color: isDone ? const Color(0xFF16A34A) : const Color(0xFFD97706))),
-      title: Text(r['title'] as String),
-      subtitle: Text('${_kindLabel(r['kind'])} · $due${label.isEmpty ? '' : '\n$label'}'),
-      trailing: IconButton(
-        tooltip: isDone ? 'Buka lagi' : 'Tandai selesai',
-        icon: Icon(isDone ? Icons.replay : Icons.check_circle_outline),
-        onPressed: () => widget.onToggle(row),
-      ),
-      isThreeLine: label.isNotEmpty,
-    ));
+  Widget _heroReminderCard(BuildContext context, Map<String, dynamic> v, List<Map<String, dynamic>> reminders) {
+    final loc = widget.locale.locale;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (reminders.isEmpty) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const VeraMascot(pose: MottoPose.service, size: 96),
+          const SizedBox(width: 10),
+          Expanded(
+            child: VeraCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.info_outline, size: 13, color: VeraColors.primary),
+                        const SizedBox(width: 4),
+                        Text(tr('Belum ada jadwal', loc), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: VeraColors.primary)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    loc == 'en'
+                        ? "I don't know when ${vehicleDisplayName(v)} needs service yet. Log your last service and target so I can remind you."
+                        : 'Aku belum tahu kapan ${vehicleDisplayName(v)} perlu servis. Catat servis terakhir dan targetnya, nanti aku ingatkan.',
+                    style: const TextStyle(fontSize: 12.5, height: 1.4),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
+                      onPressed: () => _openQuickForm('maintenance'),
+                      icon: const Icon(Icons.build_outlined, size: 16),
+                      label: Text(tr('Catat servis', loc), style: const TextStyle(fontSize: 13)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final first = reminders.first;
+    final r = first['reminder'] as Map<String, dynamic>;
+    final days = (first['days_left'] as num?)?.toInt();
+    final isUrgent = days != null && days <= widget.prefs.leadDays;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        const VeraMascot(pose: MottoPose.service, size: 96),
+        const SizedBox(width: 10),
+        Expanded(
+          child: VeraCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isUrgent ? VeraColors.warningSoft : VeraColors.successSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isUrgent ? Icons.warning_amber_rounded : Icons.check_circle_outline,
+                        size: 13,
+                        color: isUrgent ? VeraColors.warning : VeraColors.success,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        tr(isUrgent ? 'Perlu tindakan' : 'Aman', loc),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: isUrgent ? VeraColors.warning : VeraColors.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  loc == 'en'
+                      ? '${vehicleDisplayName(v)} ${isUrgent ? 'needs' : 'is all set. Next:'} ${r['title']}${days != null ? ' (in $days days)' : ''}.'
+                      : '${vehicleDisplayName(v)} ${isUrgent ? 'perlu' : 'aman. Berikutnya'} ${r['title']}${days != null ? ' ($days hari lagi)' : ''}.',
+                  style: const TextStyle(fontSize: 12.5, height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                    onPressed: () => _openModule('reminder'),
+                    icon: const Icon(Icons.calendar_today_outlined, size: 15),
+                    label: Text(tr('Lihat jadwal', loc), style: const TextStyle(fontSize: 13)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _legendRow(Color c, String label, String val) => Row(
+        children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+          Text(val, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+        ],
+      );
+
+  @override
+  void dispose() {
+    _api?.dispose();
+    super.dispose();
   }
 }
+
+const _quickMenu = [
+  ('garage', Icons.garage_outlined, VeraColors.catGarage, 'Garasi'),
+  ('maintenance', Icons.build_outlined, VeraColors.catService, 'Perawatan'),
+  ('reminder', Icons.notifications_active_outlined, VeraColors.catReminder, 'Reminder'),
+  ('fuel', Icons.local_gas_station_outlined, VeraColors.catFuel, 'BBM'),
+  ('odometer', Icons.speed_outlined, VeraColors.catOdometer, 'Odometer'),
+  ('tax', Icons.receipt_long_outlined, VeraColors.catTax, 'Perpajakan'),
+  ('expense', Icons.account_balance_wallet_outlined, VeraColors.catExpense, 'Pengeluaran'),
+  ('document', Icons.folder_outlined, VeraColors.catDocument, 'Dokumen'),
+];
 
 class PlatformEnv {
   static Future<String> dataDir() async {
@@ -634,250 +1254,4 @@ class PlatformEnv {
     final dir = await getApplicationSupportDirectory();
     return dir.path;
   }
-}
-
-class AddSheet extends StatelessWidget {
-  final Future<void> Function(String) onSelect;
-  const AddSheet({super.key, required this.onSelect});
-  @override
-  Widget build(BuildContext context) => SafeArea(child: Padding(padding: const EdgeInsets.all(16), child: Wrap(children: [
-    const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Catat apa?', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
-    ..._quick.map((q) => ListTile(leading: CircleAvatar(backgroundColor: q.$3.withValues(alpha: .12), child: Icon(q.$2, color: q.$3)),
-      title: Text('Tambah ${q.$4.toLowerCase()}'), onTap: () { Navigator.of(context).pop(); onSelect(q.$1); })),
-  ])));
-}
-
-class VehicleForm extends StatefulWidget {
-  final VoidCallback onSaved;
-  const VehicleForm({super.key, required this.onSaved});
-  @override
-  State<VehicleForm> createState() => _VehicleFormState();
-}
-
-class _VehicleFormState extends State<VehicleForm> {
-  final _formKey = GlobalKey<FormState>();
-  String _type = 'car';
-  final _brand = TextEditingController();
-  final _model = TextEditingController();
-  final _year = TextEditingController();
-  final _plate = TextEditingController();
-  final _nickname = TextEditingController();
-  final _odo = TextEditingController(text: '0');
-  String? _error;
-
-  @override
-  void dispose() { _brand.dispose(); _model.dispose(); _year.dispose(); _plate.dispose(); _nickname.dispose(); _odo.dispose(); super.dispose(); }
-
-  Widget _field(TextEditingController c, String label, {TextInputType? keyboard, String? Function(String?)? validator}) =>
-      TextFormField(controller: c, decoration: _deco(label), keyboardType: keyboard, validator: validator);
-
-  InputDecoration _deco(String label) => InputDecoration(labelText: label, filled: true, fillColor: Colors.white,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none));
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    final api = CoreApi('${await PlatformEnv.dataDir()}/vera.db');
-    try {
-      await api.data('vehicle.add', {
-        'vehicle_type': _type, 'brand': _brand.text.trim(), 'model': _model.text.trim(),
-        'year': int.tryParse(_year.text.trim()), 'plate': _plate.text.trim().isEmpty ? null : _plate.text.trim(),
-        'nickname': _nickname.text.trim().isEmpty ? null : _nickname.text.trim(),
-        'initial_odometer': double.tryParse(_odo.text.trim()) ?? 0.0,
-      });
-      api.dispose();
-      widget.onSaved();
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      setState(() => _error = '$e');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Tambah kendaraan')),
-    body: Form(key: _formKey, child: ListView(padding: const EdgeInsets.all(20), children: [
-      SegmentedButton<String>(segments: const [ButtonSegment(value: 'car', label: Text('Mobil')), ButtonSegment(value: 'motorcycle', label: Text('Motor'))],
-        selected: {_type}, onSelectionChanged: (s) => setState(() => _type = s.first)),
-      const SizedBox(height: 16),
-      TextField(controller: _brand, decoration: _deco('Merek'), onChanged: (_) => setState(() {})),
-      const SizedBox(height: 8),
-      if (_brand.text.isNotEmpty && BrandCatalog.search(_type, _brand.text).isNotEmpty)
-        Wrap(spacing: 8, runSpacing: 4, children: BrandCatalog.search(_type, _brand.text).take(6).map((b) =>
-          ActionChip(label: Text(b), onPressed: () => setState(() => _brand.text = b))).toList()),
-      _field(_model, 'Model', validator: (v) => v?.isEmpty == true ? 'Wajib' : null),
-      _field(_nickname, 'Panggilan (mis. Avanza Bapak)'),
-      _field(_year, 'Tahun', keyboard: TextInputType.number),
-      _field(_plate, 'Nomor polisi'),
-      _field(_odo, 'Odometer awal (km)', keyboard: TextInputType.number, validator: (v) => double.tryParse(v ?? '') == null ? 'Angka' : null),
-      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Colors.red))),
-      const SizedBox(height: 24),
-      FilledButton(onPressed: _save, child: const Text('Simpan kendaraan')),
-    ])));
-}
-
-class EntryForm extends StatefulWidget {
-  final String kind;
-  final List<Map<String, dynamic>> vehicles;
-  final int? vehicleId;
-  final VoidCallback onSaved;
-  const EntryForm({super.key, required this.kind, required this.vehicles, required this.vehicleId, required this.onSaved, required this.locale});
-  final LocaleController locale;
-  @override
-  State<EntryForm> createState() => _EntryFormState();
-}
-
-class _EntryFormState extends State<EntryForm> {
-  final _formKey = GlobalKey<FormState>();
-  late int? _vehicle = widget.vehicleId;
-  final _date = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
-  final _amount = TextEditingController();
-  final _odo = TextEditingController();
-  final _liters = TextEditingController();
-  final _title = TextEditingController();
-  final _notes = TextEditingController();
-  String? _category;
-  String? _error;
-
-  static const _expenseCats = ['accessories', 'car_wash', 'insurance', 'other', 'parking', 'toll'];
-  static const _taxTypes = ['tahunan', '5-tahunan', 'lainnya'];
-  static const _docTypes = ['stnk', 'bpkb', 'insurance', 'purchase_document', 'service_invoice', 'warranty', 'other'];
-
-  @override
-  void dispose() { _date.dispose(); _amount.dispose(); _odo.dispose(); _liters.dispose(); _title.dispose(); _notes.dispose(); super.dispose(); }
-
-  String get _kind => widget.kind;
-  String get _method => const {
-    'fuel': 'fuel.add', 'odometer': 'odometer.add', 'maintenance': 'maintenance.add',
-    'expense': 'expense.add', 'tax': 'tax.add', 'document': 'document.add', 'reminder': 'reminder.add',
-  }[_kind]!;
-
-  Future<void> _scan() async {
-    final result = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => ScanPage(locale: widget.locale)),
-    );
-    if (result == null || !mounted) return;
-    setState(() {
-      if (result['date'] is String) _date.text = result['date'] as String;
-      if (result['amount'] is num) _amount.text = '${result['amount']}';
-      if (result['liters'] is num) _liters.text = '${result['liters']}';
-      if (result['odometer'] is num) _odo.text = '${result['odometer']}';
-      if (result['title'] is String) _title.text = result['title'] as String;
-    });
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate() || _vehicle == null) { setState(() => _error ??= 'Kendaraan wajib dipilih'); return; }
-    final api = CoreApi('${await PlatformEnv.dataDir()}/vera.db');
-    final fields = <String, dynamic>{'vehicle_id': _vehicle, 'date': _date.text};
-    switch (_kind) {
-      case 'fuel':
-        fields.addAll({'odometer': double.parse(_odo.text), 'liters': double.parse(_liters.text), 'total_cost': double.parse(_amount.text), 'notes': _notes.text.isEmpty ? null : _notes.text});
-      case 'odometer':
-        fields.addAll({'odometer': double.parse(_odo.text), 'notes': _notes.text.isEmpty ? null : _notes.text});
-      case 'maintenance':
-        fields.addAll({'odometer': double.parse(_odo.text), 'title': _title.text.isEmpty ? 'Servis' : _title.text, 'total_cost': double.parse(_amount.text), 'notes': _notes.text.isEmpty ? null : _notes.text});
-      case 'expense':
-        fields.addAll({'category': _category ?? 'other', 'title': _title.text.isEmpty ? 'Pengeluaran' : _title.text, 'amount': double.parse(_amount.text), 'notes': _notes.text.isEmpty ? null : _notes.text});
-      case 'tax':
-        fields.addAll({'type': _category ?? 'tahunan', 'amount': double.parse(_amount.text), 'due_date': _date.text, 'notes': _notes.text.isEmpty ? null : _notes.text});
-      case 'document':
-        fields.addAll({'type': _category ?? 'stnk', 'title': _title.text.isEmpty ? 'Dokumen' : _title.text, 'issue_date': _date.text, 'expiry_date': _date.text, 'notes': _notes.text.isEmpty ? null : _notes.text});
-      case 'reminder':
-        fields.remove('date');
-        fields.addAll({
-          'kind': _category ?? 'maintenance',
-          'title': _title.text.isEmpty ? 'Pengingat' : _title.text,
-          'due_date': '${_date.text}T00:00:00Z',
-          'due_odometer': null,
-          'target_km': null,
-          'lead_days': 7,
-        });
-    }
-    try {
-      final saved = await api.data(_method, fields);
-      if (_kind != 'reminder' && mounted && saved is num) {
-        final api2 = api;
-        await showModalBottomSheet(context: context, isScrollControlled: true,
-          builder: (_) => AttachmentSheet(api: api2, kind: _kind, entryId: saved.toInt()));
-      }
-      api.dispose();
-      widget.onSaved();
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      setState(() => _error = '$e');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(_titleText)),
-    body: Form(key: _formKey, child: ListView(padding: const EdgeInsets.all(20), children: [
-      DropdownButtonFormField<int>(initialValue: _vehicle, hint: const Text('Pilih kendaraan'), items: widget.vehicles
-        .map((v) => DropdownMenuItem(value: (v['id'] as num).toInt(), child: Text('${v['brand']} ${v['model']}'))).toList(),
-        onChanged: (v) => setState(() => _vehicle = v)),
-      const SizedBox(height: 16),
-      if (_kind == 'fuel' || _kind == 'odometer' || _kind == 'maintenance')
-        Padding(padding: const EdgeInsets.only(bottom: 16), child: OutlinedButton.icon(onPressed: _scan, icon: const Icon(Icons.qr_code_scanner), label: const Text('Pindai QR / struk'))),
-      _dateField('Tanggal', _date),
-      const SizedBox(height: 16),
-      ..._kindFields(),
-      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Colors.red))),
-      const SizedBox(height: 24),
-      FilledButton(onPressed: _save, child: Text(_saveText)),
-    ])));
-
-  String get _titleText => 'Tambah ${_kindLabel(_kind).toLowerCase()}';
-  String get _saveText => 'Simpan ${_kindLabel(_kind).toLowerCase()}';
-
-  List<Widget> _kindFields() {
-    final money = _kind != 'odometer' && _kind != 'reminder' && _kind != 'document';
-    final fields = <Widget>[
-      _field(_title, _kind == 'maintenance' ? 'Judul servis' : _kind == 'expense' ? 'Keterangan' : _kind == 'reminder' ? 'Judul pengingat' : _kind == 'document' ? 'Judul dokumen' : 'Catatan singkat',
-        validator: (_kind == 'reminder' || _kind == 'document') ? (v) => v?.trim().isEmpty == true ? 'Wajib diisi' : null : null),
-      const SizedBox(height: 16),
-    ];
-    if (money) {
-      fields.add(_field(_amount, _kind == 'fuel' ? 'Total biaya' : _kind == 'tax' ? 'Nominal pajak' : 'Nominal', keyboard: TextInputType.number, validator: _numValidator));
-      fields.add(const SizedBox(height: 16));
-    }
-    if (_kind == 'fuel') {
-      fields.add(_field(_liters, 'Liter', keyboard: TextInputType.number, validator: _numValidator));
-      fields.add(const SizedBox(height: 16));
-    }
-    if (_kind == 'fuel' || _kind == 'odometer' || _kind == 'maintenance') {
-      fields.add(_field(_odo, 'Odometer (km)', keyboard: TextInputType.number, validator: _numValidator));
-      fields.add(const SizedBox(height: 16));
-    }
-    if (_kind == 'expense') fields.addAll([_dropdown(_expenseCats, 'Kategori'), const SizedBox(height: 16)]);
-    if (_kind == 'tax') fields.addAll([_dropdown(_taxTypes, 'Jenis pajak'), const SizedBox(height: 16)]);
-    if (_kind == 'document') fields.addAll([_dropdown(_docTypes, 'Jenis dokumen'), const SizedBox(height: 16)]);
-    if (_kind == 'reminder') fields.addAll([_dropdown(const ['maintenance', 'tax', 'document'], 'Jenis pengingat'), const SizedBox(height: 16)]);
-    if (_kind != 'tax' && _kind != 'document' && _kind != 'reminder') {
-      fields.add(_field(_notes, 'Catatan'));
-      fields.add(const SizedBox(height: 16));
-    }
-    return fields;
-  }
-
-  Widget _dropdown(List<String> items, String label) => DropdownButtonFormField<String>(
-    initialValue: _category, decoration: _deco(label), hint: Text(label), items: items.map((c) => DropdownMenuItem(value: c, child: Text(c.replaceAll('_', ' ')))).toList(),
-    onChanged: (v) => setState(() => _category = v),
-  );
-
-  static String? _numValidator(String? v) => double.tryParse(v ?? '') == null ? 'Masukkan angka' : null;
-
-  Widget _field(TextEditingController c, String label, {TextInputType? keyboard, String? Function(String?)? validator}) =>
-      TextFormField(controller: c, decoration: _deco(label), keyboardType: keyboard, validator: validator);
-
-  InputDecoration _deco(String label, {IconData? suffix}) => InputDecoration(
-    labelText: label, filled: true, fillColor: Colors.white,
-    suffixIcon: suffix == null ? null : Icon(suffix),
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-  );
-
-  Widget _dateField(String label, TextEditingController c) => TextFormField(
-    controller: c, readOnly: true, decoration: _deco(label, suffix: Icons.calendar_today),
-    onTap: () async {
-      final d = await showDatePicker(context: context, initialDate: DateTime.parse(c.text), firstDate: DateTime(2000), lastDate: DateTime(2100));
-      if (d != null) c.text = d.toIso8601String().substring(0, 10);
-    },
-  );
 }
