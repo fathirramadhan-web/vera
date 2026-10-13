@@ -122,9 +122,17 @@ class _HomeScreenState extends State<HomeScreen> {
               theme: widget.theme,
               locale: widget.locale,
               prefs: widget.prefs,
+              onRestoreBackup: () => restoreBackupFromPicker(
+                context,
+                api: _api!,
+                getDataDir: PlatformEnv.dataDir,
+                onRestored: _refresh,
+                locale: widget.locale.locale,
+              ),
             ),
           ),
         );
+        if (_api != null) _account = loadAccount(_api!);
         await _refresh();
       }
     } catch (e) {

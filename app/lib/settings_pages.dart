@@ -696,17 +696,41 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
 
   Future<void> _restore(BuildContext context) async {
     if (widget.api == null) return;
-    final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['zip']);
-    final path = picked?.files.single.path;
-    if (path == null) return;
-    try {
-      final b64 = base64Encode(await File(path).readAsBytes());
-      final dir = await widget.getDataDir();
-      widget.api!.data('backup.import', {'base64': b64, 'attachments_dir': dir});
-      await widget.onRestored();
-      if (context.mounted) showVeraSnack(context, 'Data berhasil dipulihkan.');
-    } catch (e) {
-      if (context.mounted) showVeraSnack(context, 'Gagal memulihkan: $e');
+    await restoreBackupFromPicker(
+      context,
+      api: widget.api!,
+      getDataDir: widget.getDataDir,
+      onRestored: widget.onRestored,
+      locale: widget.locale,
+    );
+  }
+}
+
+/// Memilih file ZIP cadangan dari perangkat dan memulihkan isi database + lampiran.
+/// Mengembalikan `true` hanya jika pemulihan berhasil dijalankan.
+Future<bool> restoreBackupFromPicker(
+  BuildContext context, {
+  required CoreApi api,
+  required Future<String> Function() getDataDir,
+  required Future<void> Function() onRestored,
+  String locale = 'id',
+}) async {
+  final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['zip']);
+  final path = picked?.files.single.path;
+  if (path == null) return false;
+  try {
+    final b64 = base64Encode(await File(path).readAsBytes());
+    final dir = await getDataDir();
+    api.data('backup.import', {'base64': b64, 'attachments_dir': dir});
+    await onRestored();
+    if (context.mounted) {
+      showVeraSnack(context, locale == 'en' ? 'Backup restored successfully.' : 'Data berhasil dipulihkan.');
     }
+    return true;
+  } catch (e) {
+    if (context.mounted) {
+      showVeraSnack(context, locale == 'en' ? 'Failed to restore: $e' : 'Gagal memulihkan: $e');
+    }
+    return false;
   }
 }

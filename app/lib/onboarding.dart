@@ -8,7 +8,7 @@ class OnboardingPage extends StatefulWidget {
   final ThemeController theme;
   final LocaleController locale;
   final AppPrefsController prefs;
-  final Future<void> Function()? onRestoreBackup;
+  final Future<bool> Function()? onRestoreBackup;
 
   const OnboardingPage({
     super.key,
@@ -276,10 +276,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 icon: Icons.restore,
                 label: 'Pulihkan dari backup',
                 onTap: () async {
+                  if (widget.onRestoreBackup == null) return;
                   _startMode = 'restore';
-                  if (widget.onRestoreBackup != null) {
-                    await widget.onRestoreBackup!();
-                  }
+                  final restored = await widget.onRestoreBackup!();
+                  if (!restored) return;
                   await widget.prefs.markOnboardingSeen();
                   if (context.mounted) Navigator.of(context).pop(true);
                 },
