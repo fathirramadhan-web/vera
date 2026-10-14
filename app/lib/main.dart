@@ -94,6 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Map<String, dynamic>> _history = [];
   List<Map<String, dynamic>> _reminders = [];
   int _selected = 0;
+  bool _appliedInitialPrimary = false;
   int _tab = 0;
   bool _loading = true;
   bool _fabOpen = false;
@@ -148,11 +149,13 @@ class _HomeScreenState extends State<HomeScreen> {
       _reminders = _list(_api!.data('reminder.list'));
       await _loadBackupStatus();
       await _syncNotifications();
-      if (widget.prefs.primaryVehicleId != null) {
-        final idx = _vehicles.indexWhere((v) => v['id'] == widget.prefs.primaryVehicleId);
-        if (idx >= 0 && _selected >= _vehicles.length) _selected = idx;
-      }
-      if (_selected >= _vehicles.length) _selected = 0;
+      _selected = resolveSelectedVehicleIndex(
+        _vehicles,
+        widget.prefs.primaryVehicleId,
+        _selected,
+        isInitial: !_appliedInitialPrimary,
+      );
+      _appliedInitialPrimary = true;
       if (mounted) setState(() { _loading = false; _error = null; });
     } catch (e) {
       if (mounted) setState(() { _error = '$e'; _loading = false; });
@@ -1252,6 +1255,26 @@ const _quickMenu = [
   ('expense', Icons.account_balance_wallet_outlined, VeraColors.catExpense, 'Pengeluaran'),
   ('document', Icons.folder_outlined, VeraColors.catDocument, 'Dokumen'),
 ];
+
+/// Menentukan indeks kendaraan terpilih di Beranda saat startup atau refresh.
+int resolveSelectedVehicleIndex(
+  List<Map<String, dynamic>> vehicles,
+  int? primaryVehicleId,
+  int currentIndex, {
+  required bool isInitial,
+}) {
+  if (vehicles.isEmpty) return 0;
+  final primaryIdx = primaryVehicleId == null
+      ? -1
+      : vehicles.indexWhere((v) => v['id'] == primaryVehicleId);
+  if (isInitial) {
+    return primaryIdx >= 0 ? primaryIdx : 0;
+  }
+  if (currentIndex >= 0 && currentIndex < vehicles.length) {
+    return currentIndex;
+  }
+  return primaryIdx >= 0 ? primaryIdx : 0;
+}
 
 class PlatformEnv {
   static Future<String> dataDir() async {
