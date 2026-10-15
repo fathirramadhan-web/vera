@@ -515,12 +515,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                 builder: (_) => VehicleManager(
                                   vehicles: _vehicles,
                                   currentId: _vehicleId,
+                                  onReload: () async {
+                                    await _refresh();
+                                    return (_vehicles, _vehicleId);
+                                  },
                                   onRename: (id, nick) async {
                                     _api!.data('vehicle.rename', {'id': id, 'nickname': nick});
                                     await _refresh();
                                   },
                                   onRemove: (id) async {
                                     _api!.data('vehicle.remove', {'id': id});
+                                    if (widget.prefs.primaryVehicleId == id) {
+                                      await widget.prefs.setPrimaryVehicle(null);
+                                    }
                                     await _refresh();
                                   },
                                 ),

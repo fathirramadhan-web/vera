@@ -33,7 +33,18 @@ class GaragePage extends StatefulWidget {
 class _GaragePageState extends State<GaragePage> {
   final _searchCtrl = TextEditingController();
   bool _sortByOdo = false;
-  late List<Map<String, dynamic>> _vehicles = widget.vehicles;
+  late List<Map<String, dynamic>> _vehicles = _copyList(widget.vehicles);
+  late List<Map<String, dynamic>> _history = _copyList(widget.history);
+
+  static List<Map<String, dynamic>> _copyList(List<dynamic> src) =>
+      src.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+
+  @override
+  void didUpdateWidget(covariant GaragePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.vehicles != oldWidget.vehicles) _vehicles = _copyList(widget.vehicles);
+    if (widget.history != oldWidget.history) _history = _copyList(widget.history);
+  }
 
   @override
   void dispose() {
@@ -43,7 +54,13 @@ class _GaragePageState extends State<GaragePage> {
 
   Future<void> _reloadLocal() async {
     final v = widget.api.data('vehicle.list') as List;
-    if (mounted) setState(() => _vehicles = v.map((e) => Map<String, dynamic>.from(e as Map)).toList());
+    final h = widget.api.data('history.list') as List;
+    if (mounted) {
+      setState(() {
+        _vehicles = _copyList(v);
+        _history = _copyList(h);
+      });
+    }
     await widget.onChanged();
   }
 
@@ -61,88 +78,95 @@ class _GaragePageState extends State<GaragePage> {
   }
 
   int _recordCount(int vehicleId) =>
-      widget.history.where((h) => (h['vehicle_id'] as num?)?.toInt() == vehicleId).length;
+      _history.where((h) => (h['vehicle_id'] as num?)?.toInt() == vehicleId).length;
 
   @override
   Widget build(BuildContext context) {
-    final items = _filtered;
-    final primaryId = widget.prefs.primaryVehicleId ?? (widget.vehicles.isNotEmpty ? widget.vehicles.first['id'] as int : null);
+    return ListenableBuilder(
+      listenable: widget.prefs,
+      builder: (context, _) {
+        final items = _filtered;
+        final primaryId = widget.prefs.primaryVehicleId ??
+            (_vehicles.isNotEmpty ? (_vehicles.first['id'] as num).toInt() : null);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Garasi'),
-        actions: [
-          IconButton(
-            tooltip: 'Urutkan',
-            icon: const Icon(Icons.swap_vert),
-            onPressed: () => setState(() => _sortByOdo = !_sortByOdo),
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Garasi'),
+            actions: [
+              IconButton(
+                tooltip: 'Urutkan',
+                icon: const Icon(Icons.swap_vert),
+                onPressed: () => setState(() => _sortByOdo = !_sortByOdo),
+              ),
+            ],
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final created = await Navigator.of(context).push<Map<String, dynamic>>(
-            MaterialPageRoute(
-              builder: (_) => AddVehicleWizard(api: widget.api, prefs: widget.prefs),
-            ),
-          );
-          if (created != null) {
-            await _reloadLocal();
-            if (!context.mounted) return;
-            await Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => VehicleDetailPage(
-                  api: widget.api,
-                  vehicle: created,
-                  history: widget.history,
-                  prefs: widget.prefs,
-                  onChanged: _reloadLocal,
-                  onQuickAction: widget.onQuickAction,
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () async {
+              final created = await Navigator.of(context).push<Map<String, dynamic>>(
+                MaterialPageRoute(
+                  builder: (_) => AddVehicleWizard(api: widget.api, prefs: widget.prefs),
+                ),
+              );
+              if (created != null) {
+                await _reloadLocal();
+                if (!context.mounted) return;
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => VehicleDetailPage(
+                      api: widget.api,
+                      vehicle: created,
+                      history: _history,
+                      prefs: widget.prefs,
+                      onChanged: _reloadLocal,
+                      onQuickAction: widget.onQuickAction,
+                    ),
+                  ),
+                );
+                await _reloadLocal();
+              }
+            },
+            backgroundColor: VeraColors.slateDark,
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.add, color: VeraColors.accent),
+            label: const Text('Tambah kendaraan'),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
+            children: [
+              TextField(
+                controller: _searchCtrl,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Cari nama kendaraan',
                 ),
               ),
-            );
-          }
-        },
-        backgroundColor: VeraColors.slateDark,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add, color: VeraColors.accent),
-        label: const Text('Tambah kendaraan'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
-        children: [
-          TextField(
-            controller: _searchCtrl,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Cari nama kendaraan',
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 80),
-              child: Column(
-                children: [
-                  const VeraMascot(pose: MottoPose.car, size: 120),
-                  const SizedBox(height: 12),
-                  const Text('Belum ada kendaraan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Tambahkan mobil atau motormu di sini.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              const SizedBox(height: 16),
+              if (items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 80),
+                  child: Column(
+                    children: [
+                      const VeraMascot(pose: MottoPose.car, size: 120),
+                      const SizedBox(height: 12),
+                      const Text('Belum ada kendaraan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Tambahkan mobil atau motormu di sini.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      ),
+                    ],
                   ),
+                )
+              else
+                for (final v in items) ...[
+                  _vehicleCard(context, v, isPrimary: (v['id'] as num).toInt() == primaryId),
+                  const SizedBox(height: 12),
                 ],
-              ),
-            )
-          else
-            for (final v in items) ...[
-              _vehicleCard(context, v, isPrimary: v['id'] == primaryId),
-              const SizedBox(height: 12),
             ],
-        ],
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -152,6 +176,8 @@ class _GaragePageState extends State<GaragePage> {
     final odo = (v['current_odometer'] as num?)?.toDouble() ?? (v['initial_odometer'] as num?)?.toDouble() ?? 0;
     final count = _recordCount(id);
     final isCar = v['vehicle_type'] != 'motorcycle';
+    final title = vehicleTitleName(v);
+    final fullName = vehicleFullName(v);
 
     return VeraCard(
       onTap: () async {
@@ -160,13 +186,14 @@ class _GaragePageState extends State<GaragePage> {
             builder: (_) => VehicleDetailPage(
               api: widget.api,
               vehicle: v,
-              history: widget.history,
+              history: _history,
               prefs: widget.prefs,
-              onChanged: widget.onChanged,
+              onChanged: _reloadLocal,
               onQuickAction: widget.onQuickAction,
             ),
           ),
         );
+        await _reloadLocal();
       },
       child: Row(
         children: [
@@ -192,9 +219,19 @@ class _GaragePageState extends State<GaragePage> {
                     ),
                   ),
                 Text(
-                  vehicleFullName(v),
+                  title,
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
+                if (fullName.isNotEmpty && fullName != title) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    fullName,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 Row(
                   children: [
@@ -259,7 +296,7 @@ class _GaragePageState extends State<GaragePage> {
 }
 
 /// Detail Kendaraan (meniru `14_beranda_populated.png` + edit + hapus + QR Subsidi Tepat).
-class VehicleDetailPage extends StatelessWidget {
+class VehicleDetailPage extends StatefulWidget {
   final CoreApi api;
   final Map<String, dynamic> vehicle;
   final List<Map<String, dynamic>> history;
@@ -278,209 +315,291 @@ class VehicleDetailPage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final id = (vehicle['id'] as num).toInt();
-    final isCar = vehicle['vehicle_type'] != 'motorcycle';
-    final odo = (vehicle['current_odometer'] as num?)?.toDouble() ?? (vehicle['initial_odometer'] as num?)?.toDouble() ?? 0;
-    final docCount = history.where((h) => h['vehicle_id'] == id && h['kind'] == 'document').length;
-    final qrData = prefs.qrSubsidiByVehicle[id];
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  State<VehicleDetailPage> createState() => _VehicleDetailPageState();
+}
 
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          IconButton(
-            tooltip: 'Ubah panggilan',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: () => _rename(context, id),
-          ),
-          IconButton(
-            tooltip: 'Hapus kendaraan',
-            icon: const Icon(Icons.delete_outline, color: VeraColors.danger),
-            onPressed: () => _delete(context, id),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
-        children: [
-          Center(
-            child: Container(
-              width: 170,
-              height: 170,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
+class _VehicleDetailPageState extends State<VehicleDetailPage> {
+  late Map<String, dynamic> _vehicle = Map<String, dynamic>.from(widget.vehicle);
+  late List<Map<String, dynamic>> _history =
+      widget.history.map((e) => Map<String, dynamic>.from(e)).toList();
+
+  @override
+  void didUpdateWidget(covariant VehicleDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.vehicle != oldWidget.vehicle) {
+      _vehicle = Map<String, dynamic>.from(widget.vehicle);
+    }
+    if (widget.history != oldWidget.history) {
+      _history = widget.history.map((e) => Map<String, dynamic>.from(e)).toList();
+    }
+  }
+
+  Future<void> _reload() async {
+    final id = (_vehicle['id'] as num).toInt();
+    final vehicles = (widget.api.data('vehicle.list') as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    final updated = vehicles.where((v) => (v['id'] as num).toInt() == id).firstOrNull;
+    final hist = (widget.api.data('history.list') as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    if (mounted) {
+      setState(() {
+        if (updated != null) _vehicle = updated;
+        _history = hist;
+      });
+    }
+    await widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.prefs,
+      builder: (context, _) {
+        final id = (_vehicle['id'] as num).toInt();
+        final isCar = _vehicle['vehicle_type'] != 'motorcycle';
+        final odo = (_vehicle['current_odometer'] as num?)?.toDouble() ??
+            (_vehicle['initial_odometer'] as num?)?.toDouble() ??
+            0;
+        final docCount = _history
+            .where((h) => (h['vehicle_id'] as num?)?.toInt() == id && h['kind'] == 'document')
+            .length;
+        final qrData = widget.prefs.qrSubsidiByVehicle[id];
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final title = vehicleTitleName(_vehicle);
+        final fullName = vehicleFullName(_vehicle);
+
+        return Scaffold(
+          appBar: AppBar(
+            actions: [
+              IconButton(
+                tooltip: 'Ubah panggilan',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => _rename(context, id),
               ),
-              child: Center(
-                child: VeraMascot(pose: isCar ? MottoPose.car : MottoPose.motorcycle, size: 136),
+              IconButton(
+                tooltip: 'Hapus kendaraan',
+                icon: const Icon(Icons.delete_outline, color: VeraColors.danger),
+                onPressed: () => _delete(context, id),
               ),
-            ),
+            ],
           ),
-          const SizedBox(height: 14),
-          Center(
-            child: Text(
-              vehicleFullName(vehicle),
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-            ),
-          ),
-          if (vehicle['plate'] != null && '${vehicle['plate']}'.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                decoration: BoxDecoration(
-                  color: VeraColors.slateDark,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${vehicle['plate']}',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 6),
-          Center(
-            child: Text(
-              '${isCar ? 'Mobil' : 'Motor'}${vehicle['year'] != null ? ' · ${vehicle['year']}' : ''}',
-              style: TextStyle(color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Row(
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
             children: [
-              Expanded(
-                child: VeraCard(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Odometer saat ini', style: TextStyle(fontSize: 12, color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight)),
-                      const SizedBox(height: 6),
-                      Text(formatKm(odo, unit: prefs.distanceUnit), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                    ],
+              Center(
+                child: Container(
+                  width: 170,
+                  height: 170,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
+                  ),
+                  child: Center(
+                    child: VeraMascot(pose: isCar ? MottoPose.car : MottoPose.motorcycle, size: 136),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: VeraCard(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 14),
+              Center(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+              ),
+              if (fullName.isNotEmpty && fullName != title) ...[
+                const SizedBox(height: 4),
+                Center(
+                  child: Text(
+                    fullName,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight,
+                    ),
+                  ),
+                ),
+              ],
+              if (_vehicle['plate'] != null && '${_vehicle['plate']}'.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: VeraColors.slateDark,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '${_vehicle['plate']}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Center(
+                child: Text(
+                  '${isCar ? 'Mobil' : 'Motor'}${_vehicle['year'] != null ? ' · ${_vehicle['year']}' : ''}',
+                  style: TextStyle(color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: VeraCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Odometer saat ini',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight)),
+                          const SizedBox(height: 6),
+                          Text(formatKm(odo, unit: widget.prefs.distanceUnit),
+                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: VeraCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Dokumen',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight)),
+                          const SizedBox(height: 6),
+                          Text('$docCount berkas', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _actionChip(context, Icons.local_gas_station_outlined, 'Isi BBM', VeraColors.catFuel, () async {
+                      await widget.onQuickAction('fuel', id);
+                      await _reload();
+                    }),
+                    const SizedBox(width: 8),
+                    _actionChip(context, Icons.build_outlined, 'Servis', VeraColors.catService, () async {
+                      await widget.onQuickAction('maintenance', id);
+                      await _reload();
+                    }),
+                    const SizedBox(width: 8),
+                    _actionChip(context, Icons.payments_outlined, 'Biaya', VeraColors.catExpense, () async {
+                      await widget.onQuickAction('expense', id);
+                      await _reload();
+                    }),
+                    const SizedBox(width: 8),
+                    _actionChip(context, Icons.speed_outlined, 'Odometer', VeraColors.catOdometer, () async {
+                      await widget.onQuickAction('odometer', id);
+                      await _reload();
+                    }),
+                  ],
+                ),
+              ),
+              if (isCar) ...[
+                const SizedBox(height: 16),
+                VeraCard(
+                  child: Row(
                     children: [
-                      Text('Dokumen', style: TextStyle(fontSize: 12, color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight)),
-                      const SizedBox(height: 6),
-                      Text('$docCount berkas', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                      const VeraMascot(pose: MottoPose.wave, size: 68),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('QR Subsidi Tepat', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                            const SizedBox(height: 4),
+                            Text(
+                              qrData == null
+                                  ? 'Belum ada. Pindai dari kartu Subsidi Tepat mobil ini.'
+                                  : 'Tersimpan: ${qrData.length > 24 ? '${qrData.substring(0, 24)}...' : qrData}',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                                  onPressed: () async {
+                                    final res = await Navigator.of(context).push<Map<String, dynamic>>(
+                                      MaterialPageRoute(builder: (_) => ScanPage(locale: LocaleController())),
+                                    );
+                                    final raw = res?['raw']?.toString() ?? res?.toString();
+                                    if (raw != null && raw.isNotEmpty) {
+                                      await widget.prefs.setQrSubsidi(id, raw);
+                                      if (context.mounted) showVeraSnack(context, 'QR Subsidi Tepat disimpan.');
+                                    }
+                                  },
+                                  icon: const Icon(Icons.qr_code_scanner, size: 17),
+                                  label: Text(qrData == null ? 'Pindai' : 'Perbarui'),
+                                ),
+                                if (qrData != null)
+                                  OutlinedButton(
+                                    onPressed: () => showDialog<void>(
+                                      context: context,
+                                      builder: (_) => AlertDialog(
+                                        title: const Text('QR Subsidi Tepat'),
+                                        content: SelectableText(qrData),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () {
+                                              widget.prefs.setQrSubsidi(id, null);
+                                              Navigator.pop(context);
+                                            },
+                                            child: const Text('Hapus QR'),
+                                          ),
+                                          FilledButton(
+                                            onPressed: () => Navigator.pop(context),
+                                            child: const Text('Tutup'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    child: const Text('Lihat'),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              VeraCard(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.star_outline, color: VeraColors.warning),
+                  title: const Text('Jadikan kendaraan utama'),
+                  subtitle: const Text('Ditampilkan pertama saat membuka Beranda'),
+                  trailing: Switch(
+                    value: widget.prefs.primaryVehicleId == id,
+                    activeColor: VeraColors.primary,
+                    onChanged: (v) => widget.prefs.setPrimaryVehicle(v ? id : null),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _actionChip(context, Icons.local_gas_station_outlined, 'Isi BBM', VeraColors.catFuel, () => onQuickAction('fuel', id)),
-                const SizedBox(width: 8),
-                _actionChip(context, Icons.build_outlined, 'Servis', VeraColors.catService, () => onQuickAction('maintenance', id)),
-                const SizedBox(width: 8),
-                _actionChip(context, Icons.payments_outlined, 'Biaya', VeraColors.catExpense, () => onQuickAction('expense', id)),
-                const SizedBox(width: 8),
-                _actionChip(context, Icons.speed_outlined, 'Odometer', VeraColors.catOdometer, () => onQuickAction('odometer', id)),
-              ],
-            ),
-          ),
-          if (isCar) ...[
-            const SizedBox(height: 16),
-            VeraCard(
-              child: Row(
-                children: [
-                  const VeraMascot(pose: MottoPose.wave, size: 68),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('QR Subsidi Tepat', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                        const SizedBox(height: 4),
-                        Text(
-                          qrData == null
-                              ? 'Belum ada. Pindai dari kartu Subsidi Tepat mobil ini.'
-                              : 'Tersimpan: ${qrData.length > 24 ? '${qrData.substring(0, 24)}...' : qrData}',
-                          style: TextStyle(fontSize: 12, color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            FilledButton.icon(
-                              style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                              onPressed: () async {
-                                final res = await Navigator.of(context).push<Map<String, dynamic>>(
-                                  MaterialPageRoute(builder: (_) => ScanPage(locale: LocaleController())),
-                                );
-                                final raw = res?['raw']?.toString() ?? res?.toString();
-                                if (raw != null && raw.isNotEmpty) {
-                                  await prefs.setQrSubsidi(id, raw);
-                                  if (context.mounted) showVeraSnack(context, 'QR Subsidi Tepat disimpan.');
-                                }
-                              },
-                              icon: const Icon(Icons.qr_code_scanner, size: 17),
-                              label: Text(qrData == null ? 'Pindai' : 'Perbarui'),
-                            ),
-                            if (qrData != null)
-                              OutlinedButton(
-                                onPressed: () => showDialog<void>(
-                                  context: context,
-                                  builder: (_) => AlertDialog(
-                                    title: const Text('QR Subsidi Tepat'),
-                                    content: SelectableText(qrData),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () {
-                                          prefs.setQrSubsidi(id, null);
-                                          Navigator.pop(context);
-                                        },
-                                        child: const Text('Hapus QR'),
-                                      ),
-                                      FilledButton(
-                                        onPressed: () => Navigator.pop(context),
-                                        child: const Text('Tutup'),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                child: const Text('Lihat'),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          VeraCard(
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.star_outline, color: VeraColors.warning),
-              title: const Text('Jadikan kendaraan utama'),
-              subtitle: const Text('Ditampilkan pertama saat membuka Beranda'),
-              trailing: Switch(
-                value: prefs.primaryVehicleId == id,
-                activeColor: VeraColors.primary,
-                onChanged: (v) => prefs.setPrimaryVehicle(v ? id : null),
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -500,12 +619,12 @@ class VehicleDetailPage extends StatelessWidget {
   }
 
   Future<void> _rename(BuildContext context, int id) async {
-    final ctrl = TextEditingController(text: '${vehicle['nickname'] ?? ''}');
+    final ctrl = TextEditingController(text: '${_vehicle['nickname'] ?? ''}');
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Ubah panggilan'),
-        content: TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'Panggilan kendaraan')),
+        content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'Panggilan kendaraan')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Simpan')),
@@ -514,9 +633,9 @@ class VehicleDetailPage extends StatelessWidget {
     );
     if (ok == true) {
       try {
-        api.data('vehicle.rename', {'id': id, 'nickname': ctrl.text.trim()});
-        await onChanged();
-        if (context.mounted) Navigator.pop(context);
+        widget.api.data('vehicle.rename', {'id': id, 'nickname': ctrl.text.trim()});
+        await _reload();
+        if (context.mounted) showVeraSnack(context, 'Nama kendaraan diperbarui');
       } catch (e) {
         if (context.mounted) showVeraSnack(context, '$e');
       }
@@ -527,7 +646,7 @@ class VehicleDetailPage extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text('Hapus ${vehicleFullName(vehicle)}?'),
+        title: Text('Hapus ${vehicleTitleName(_vehicle)}?'),
         content: const Text(vehicleDeleteCascade),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
@@ -541,8 +660,11 @@ class VehicleDetailPage extends StatelessWidget {
     );
     if (ok == true) {
       try {
-        api.data('vehicle.remove', {'id': id});
-        await onChanged();
+        widget.api.data('vehicle.remove', {'id': id});
+        if (widget.prefs.primaryVehicleId == id) {
+          await widget.prefs.setPrimaryVehicle(null);
+        }
+        await widget.onChanged();
         if (context.mounted) Navigator.pop(context);
       } catch (e) {
         if (context.mounted) showVeraSnack(context, '$e');

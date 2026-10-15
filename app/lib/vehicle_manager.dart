@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'privacy_notices.dart';
+import 'widgets/vera_widgets.dart';
 
 /// Kelola kendaraan: ganti panggilan & hapus (dengan konfirmasi cascade).
 class VehicleManager extends StatefulWidget {
@@ -7,8 +8,15 @@ class VehicleManager extends StatefulWidget {
   final int? currentId;
   final Future<void> Function(int id, String nickname) onRename;
   final Future<void> Function(int id) onRemove;
-  const VehicleManager({super.key, required this.vehicles, this.currentId,
-    required this.onRename, required this.onRemove});
+  final Future<(List<Map<String, dynamic>>, int?)> Function()? onReload;
+  const VehicleManager({
+    super.key,
+    required this.vehicles,
+    this.currentId,
+    required this.onRename,
+    required this.onRemove,
+    this.onReload,
+  });
 
   @override
   State<VehicleManager> createState() => _VehicleManagerState();
@@ -16,49 +24,150 @@ class VehicleManager extends StatefulWidget {
 
 class _VehicleManagerState extends State<VehicleManager> {
   String? _error;
+  late List<Map<String, dynamic>> _vehicles = _copy(widget.vehicles);
+  late int? _currentId = widget.currentId;
 
-  String _name(Map<String, dynamic> v) => (v['nickname']?.isNotEmpty ?? false)
-      ? v['nickname'] : '${v['model'] ?? ''} ${v['brand'] ?? ''}'.trim();
+  static List<Map<String, dynamic>> _copy(List<Map<String, dynamic>> src) =>
+      src.map((e) => Map<String, dynamic>.from(e)).toList();
+
+  @override
+  void didUpdateWidget(covariant VehicleManager oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.vehicles != oldWidget.vehicles) _vehicles = _copy(widget.vehicles);
+    if (widget.currentId != oldWidget.currentId) _currentId = widget.currentId;
+  }
+
+  Future<void> _syncAfterMutation({int? renamedId, String? nickname, int? removedId}) async {
+    if (widget.onReload != null) {
+      final (fresh, curId) = await widget.onReload!();
+      if (!mounted) return;
+      setState(() {
+        _vehicles = _copy(fresh);
+        _currentId = curId;
+        _error = null;
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      if (renamedId != null) {
+        _vehicles = [
+          for (final item in _vehicles)
+            if ((item['id'] as num?)?.toInt() == renamedId)
+              {...item, 'nickname': nickname}
+            else
+              item,
+        ];
+      }
+      if (removedId != null) {
+        _vehicles = _vehicles.where((item) => (item['id'] as num?)?.toInt() != removedId).toList();
+        if (_currentId == removedId) {
+          _currentId = _vehicles.isEmpty ? null : (_vehicles.first['id'] as num?)?.toInt();
+        }
+      }
+      _error = null;
+    });
+  }
 
   Future<void> _rename(Map<String, dynamic> v) async {
-    final c = TextEditingController(text: v['nickname'] ?? '');
-    final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
-      title: const Text('Ganti panggilan'),
-      content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Panggilan')),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Simpan'))],
-    ));
+    final c = TextEditingController(text: '${v['nickname'] ?? ''}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Ganti panggilan'),
+        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Panggilan')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Simpan')),
+        ],
+      ),
+    );
     if (ok != true) return;
-    try { await widget.onRename(v['id'] as int, c.text.trim()); }
-    catch (e) { if (mounted) setState(() => _error = '$e'); }
+    final id = (v['id'] as num).toInt();
+    final nick = c.text.trim();
+    try {
+      await widget.onRename(id, nick);
+      await _syncAfterMutation(renamedId: id, nickname: nick);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
   }
 
   Future<void> _remove(Map<String, dynamic> v) async {
-    final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
-      title: Text('Hapus ${_name(v)}?'),
-      content: const Text(vehicleDeleteCascade),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hapus'))],
-    ));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('Hapus ${vehicleTitleName(v)}?'),
+        content: const Text(vehicleDeleteCascade),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hapus')),
+        ],
+      ),
+    );
     if (ok != true) return;
-    try { await widget.onRemove(v['id'] as int); }
-    catch (e) { if (mounted) setState(() => _error = '$e'); }
+    final id = (v['id'] as num).toInt();
+    try {
+      await widget.onRemove(id);
+      await _syncAfterMutation(removedId: id);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  String? _subtitle(Map<String, dynamic> v, String title) {
+    final full = vehicleFullName(v);
+    final parts = <String>[
+      if (full.isNotEmpty && full != title) full,
+      if ((v['id'] as num?)?.toInt() == _currentId) 'Sedang dipilih',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Kelola kendaraan')),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
-      if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8),
-        child: Text(_error!, style: const TextStyle(color: Colors.red))),
-      for (final v in widget.vehicles)
-        Card(child: ListTile(
-          leading: const Icon(Icons.directions_car_outlined),
-          title: Text(_name(v)),
-          subtitle: v['id'] == widget.currentId ? const Text('Sedang dipilih') : null,
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Ganti panggilan', onPressed: () => _rename(v)),
-            IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Hapus', onPressed: () => _remove(v)),
-          ]),
-        )),
-    ]));
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Kelola kendaraan')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(_error!, style: const TextStyle(color: Colors.red)),
+              ),
+            if (_vehicles.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: Text('Belum ada kendaraan.')),
+              ),
+            for (final v in _vehicles)
+              Builder(builder: (context) {
+                final title = vehicleTitleName(v);
+                final sub = _subtitle(v, title);
+                return Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.directions_car_outlined),
+                    title: Text(title),
+                    subtitle: sub == null ? null : Text(sub),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined),
+                          tooltip: 'Ganti panggilan',
+                          onPressed: () => _rename(v),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          tooltip: 'Hapus',
+                          onPressed: () => _remove(v),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+          ],
+        ),
+      );
 }

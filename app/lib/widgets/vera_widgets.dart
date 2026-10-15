@@ -86,6 +86,14 @@ String vehicleDisplayName(Map<String, dynamic> v) {
 String vehicleFullName(Map<String, dynamic> v) =>
     '${v['brand'] ?? ''} ${v['model'] ?? ''}'.trim();
 
+/// Nama utama kendaraan: utamakan `nickname` jika ada, lalu `Brand Model`.
+String vehicleTitleName(Map<String, dynamic> v) {
+  final nick = v['nickname']?.toString().trim() ?? '';
+  if (nick.isNotEmpty) return nick;
+  final full = vehicleFullName(v);
+  return full.isNotEmpty ? full : vehicleDisplayName(v);
+}
+
 /// Pose maskot Motto asli VERA.
 enum MottoPose { wave, avatar, service, car, motorcycle }
 
