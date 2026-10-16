@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'account_store.dart';
 import 'catalog.dart';
@@ -69,6 +70,11 @@ class _VeraAppState extends State<VeraApp> {
         theme: VeraTheme.build(Brightness.light),
         darkTheme: VeraTheme.build(Brightness.dark),
         themeMode: _theme.themeMode,
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          sized: false,
+          value: veraSystemOverlayStyle(Theme.of(context).brightness),
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: HomeScreen(theme: _theme, locale: _locale, prefs: _prefs),
       );
 }
@@ -564,11 +570,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _floatingNavDock(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 88, 14),
+      padding: const EdgeInsets.fromLTRB(12, 0, 80, 12),
       child: Container(
         decoration: BoxDecoration(
           color: isDark ? VeraColors.surfaceDark : Colors.white,
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(26),
           border: Border.all(color: isDark ? VeraColors.borderDark : VeraColors.borderLight),
           boxShadow: [
             BoxShadow(
@@ -579,39 +585,65 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(32),
-          child: NavigationBar(
-            height: 64,
-            backgroundColor: Colors.transparent,
-            indicatorColor: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
-            selectedIndex: _tab,
-            labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-            onDestinationSelected: (i) => setState(() {
-              _fabOpen = false;
-              _tab = i;
-            }),
-            destinations: [
-              NavigationDestination(
-                icon: const Icon(Icons.home_outlined),
-                selectedIcon: const Icon(Icons.home_rounded, color: VeraColors.primary),
-                label: tr('Beranda', widget.locale.locale),
+          borderRadius: BorderRadius.circular(26),
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.0,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  height: 68,
+                  indicatorShape: const StadiumBorder(),
+                  labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+                  labelTextStyle: WidgetStateProperty.resolveWith(
+                    (states) => TextStyle(
+                      fontFamily: 'Sora',
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.1,
+                      letterSpacing: -0.2,
+                      color: states.contains(WidgetState.selected)
+                          ? VeraColors.primary
+                          : (isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
+                    ),
+                  ),
+                ),
+                child: NavigationBar(
+                  height: 68,
+                  backgroundColor: Colors.transparent,
+                  surfaceTintColor: Colors.transparent,
+                  indicatorColor: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
+                  selectedIndex: _tab,
+                  labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+                  onDestinationSelected: (i) => setState(() {
+                    _fabOpen = false;
+                    _tab = i;
+                  }),
+                  destinations: [
+                    NavigationDestination(
+                      icon: const Icon(Icons.home_outlined),
+                      selectedIcon: const Icon(Icons.home_rounded, color: VeraColors.primary),
+                      label: tr('Beranda', widget.locale.locale),
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      selectedIcon: const Icon(Icons.calendar_today_rounded, color: VeraColors.primary),
+                      label: tr('Riwayat', widget.locale.locale),
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.bar_chart_outlined),
+                      selectedIcon: const Icon(Icons.bar_chart_rounded, color: VeraColors.primary),
+                      label: tr('Insight', widget.locale.locale),
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.settings_outlined),
+                      selectedIcon: const Icon(Icons.settings_rounded, color: VeraColors.primary),
+                      label: tr('Pengaturan', widget.locale.locale),
+                    ),
+                  ],
+                ),
               ),
-              NavigationDestination(
-                icon: const Icon(Icons.calendar_today_outlined),
-                selectedIcon: const Icon(Icons.calendar_today_rounded, color: VeraColors.primary),
-                label: tr('Riwayat', widget.locale.locale),
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.bar_chart_outlined),
-                selectedIcon: const Icon(Icons.bar_chart_rounded, color: VeraColors.primary),
-                label: tr('Insight', widget.locale.locale),
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.settings_outlined),
-                selectedIcon: const Icon(Icons.settings_rounded, color: VeraColors.primary),
-                label: tr('Pengaturan', widget.locale.locale),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -905,7 +937,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             borderRadius: BorderRadius.circular(14),
                             onTap: () => _openModule(q.$1),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -919,11 +951,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                     child: Icon(q.$2, color: q.$3, size: 22),
                                   ),
                                   const SizedBox(height: 6),
-                                  Text(
-                                    tr(q.$4, loc),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      tr(q.$4, loc),
+                                      maxLines: 1,
+                                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                    ),
                                   ),
                                 ],
                               ),

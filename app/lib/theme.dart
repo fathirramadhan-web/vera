@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Palet desain VERA — identitas visual Teal & Slate modern (dimodifikasi dari base app).
@@ -54,6 +55,18 @@ class VeraColors {
   static const catDocument = Color(0xFF8B5CF6);
 }
 
+/// Gaya status bar & navigation bar Android/iOS sesuai tema aktif.
+SystemUiOverlayStyle veraSystemOverlayStyle(Brightness brightness) {
+  final isDark = brightness == Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+    statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+    systemNavigationBarColor: isDark ? VeraColors.bgDark : VeraColors.bgLight,
+    systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+  );
+}
+
 class VeraTheme {
   static ThemeData build(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
@@ -79,6 +92,7 @@ class VeraTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         foregroundColor: fg,
+        systemOverlayStyle: veraSystemOverlayStyle(brightness),
         titleTextStyle: TextStyle(
           fontFamily: 'Sora',
           fontSize: 18,
