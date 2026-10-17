@@ -10,55 +10,99 @@ pub struct Insight {
     pub total_liters: f64,
     pub total_cost: f64,
     pub avg_km_per_liter: Option<f64>,
+    pub interval_km_per_liter: Option<f64>,
+    pub best_km_per_liter: Option<f64>,
     pub cost_per_km: Option<f64>,
+}
+
+/// Hitung `(rata_rata, terbaik)` berbasis interval full-to-full dari baris BBM terurut kronologis.
+fn interval_stats(rows: &[(i64, String, f64, f64, f64)]) -> (Option<f64>, Option<f64>) {
+    if rows.len() < 2 {
+        return (None, None);
+    }
+    let mut total_km = 0.0;
+    let mut total_liters = 0.0;
+    let mut best: Option<f64> = None;
+    for pair in rows.windows(2) {
+        let (_, _, prev_km, _, _) = pair[0];
+        let (_, _, next_km, next_liters, _) = pair[1];
+        let km = next_km - prev_km;
+        if km > 0.0 && next_liters > 0.0 {
+            let interval_eff = km / next_liters;
+            total_km += km;
+            total_liters += next_liters;
+            best = Some(match best {
+                Some(b) if b > interval_eff => b,
+                _ => interval_eff,
+            });
+        }
+    }
+    let avg = if total_liters <= 0.0 { None } else { Some(total_km / total_liters) };
+    (avg, best)
 }
 
 /// Interval efisiensi: dari pengisian ke-1 sampai pengisian berikutnya.
 /// Interval mundur dikecualikan dari perhitungan.
 pub fn avg_km_per_liter(db: &Db, vehicle_id: i64) -> Result<Option<f64>> {
     let rows = crate::fuel::fuel_history(db, vehicle_id)?;
-    if rows.len() < 2 { return Ok(None); }
-    let mut total_km = 0.0;
-    let mut total_liters = 0.0;
-    for pair in rows.windows(2) {
-        let (_, _, prev_km, prev_liters, _) = pair[0];
-        let (_, _, next_km, next_liters, _) = pair[1];
-        let km = next_km - prev_km;
-        if km > 0.0 && next_liters > 0.0 {
-            total_km += km;
-            total_liters += next_liters;
-            // prev_liters sengaja tidak dipakai: basis interval
-            // adalah isi setelah interval (same as full-to-full approximation).
-            let _ = prev_liters;
-        }
-    }
-    if total_liters <= 0.0 { Ok(None) } else { Ok(Some(total_km / total_liters)) }
+    Ok(interval_stats(&rows).0)
+}
+
+/// Interval efisiensi pada rentang tanggal inklusif `[from, to]`.
+pub fn avg_km_per_liter_in_range(db: &Db, vehicle_id: i64, from: &str, to: &str) -> Result<Option<f64>> {
+    let rows: Vec<_> = crate::fuel::fuel_history(db, vehicle_id)?
+        .into_iter()
+        .filter(|(_, d, _, _, _)| d.as_str() >= from && d.as_str() <= to)
+        .collect();
+    Ok(interval_stats(&rows).0)
 }
 
 pub fn summary(db: &Db, vehicle_id: i64, from: &str, to: &str) -> Result<Insight> {
     let distance = {
         let conn = db.lock().unwrap();
-        let (first_odo, last_odo): (Option<f64>, Option<f64>) = conn.query_row(
-            "SELECT
-              (SELECT odometer FROM odometer_logs WHERE vehicle_id=?1 AND date>=?2 AND date<=?3 ORDER BY date LIMIT 1),
-              (SELECT odometer FROM odometer_logs WHERE vehicle_id=?1 AND date>=?2 AND date<=?3 ORDER BY date DESC LIMIT 1)",
+        let (min_odo, max_odo): (Option<f64>, Option<f64>) = conn.query_row(
+            "SELECT MIN(odometer), MAX(odometer) FROM (
+               SELECT odometer FROM odometer_logs WHERE vehicle_id=?1 AND date>=?2 AND date<=?3
+               UNION ALL
+               SELECT odometer FROM fuel_logs WHERE vehicle_id=?1 AND date>=?2 AND date<=?3
+               UNION ALL
+               SELECT odometer FROM maintenances WHERE vehicle_id=?1 AND date>=?2 AND date<=?3 AND odometer IS NOT NULL
+             )",
             params![vehicle_id, from, to],
-            |r| Ok((r.get(0)?, r.get(1)?)))?;
-        match (first_odo, last_odo) { (Some(a), Some(b)) => (b - a).max(0.0), _ => 0.0 }
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        match (min_odo, max_odo) { (Some(a), Some(b)) => (b - a).max(0.0), _ => 0.0 }
     };
-    let conn = db.lock().unwrap();
-    let (liters, cost): (f64, f64) = conn.query_row(
-        "SELECT COALESCE(SUM(liters),0),COALESCE(SUM(total_cost),0)
-         FROM fuel_logs WHERE vehicle_id=?1 AND date>=?2 AND date<=?3",
-        params![vehicle_id, from, to], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let expense: f64 = conn.query_row(
-        "SELECT COALESCE(SUM(amount),0) FROM expenses WHERE vehicle_id=?1 AND date>=?2 AND date<=?3",
-        params![vehicle_id, from, to], |r| r.get(0))?;
-    let total_cost = cost + expense;
+    let (liters, total_cost) = {
+        let conn = db.lock().unwrap();
+        let (liters, fuel_cost): (f64, f64) = conn.query_row(
+            "SELECT COALESCE(SUM(liters),0),COALESCE(SUM(total_cost),0)
+             FROM fuel_logs WHERE vehicle_id=?1 AND date>=?2 AND date<=?3",
+            params![vehicle_id, from, to], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let expense: f64 = conn.query_row(
+            "SELECT COALESCE(SUM(amount),0) FROM expenses WHERE vehicle_id=?1 AND date>=?2 AND date<=?3",
+            params![vehicle_id, from, to], |r| r.get(0))?;
+        let maintenance_cost: f64 = conn.query_row(
+            "SELECT COALESCE(SUM(total_cost),0) FROM maintenances WHERE vehicle_id=?1 AND date>=?2 AND date<=?3",
+            params![vehicle_id, from, to], |r| r.get(0))?;
+        let tax_cost: f64 = conn.query_row(
+            "SELECT COALESCE(SUM(amount),0) FROM tax_payments
+             WHERE vehicle_id=?1 AND COALESCE(due_date, substr(created_at,1,10))>=?2
+               AND COALESCE(due_date, substr(created_at,1,10))<=?3",
+            params![vehicle_id, from, to], |r| r.get(0))?;
+        (liters, fuel_cost + expense + maintenance_cost + tax_cost)
+    };
+    let rows: Vec<_> = crate::fuel::fuel_history(db, vehicle_id)?
+        .into_iter()
+        .filter(|(_, d, _, _, _)| d.as_str() >= from && d.as_str() <= to)
+        .collect();
+    let (interval_km_per_liter, best_km_per_liter) = interval_stats(&rows);
     Ok(Insight {
         vehicle_id, from: from.into(), to: to.into(), distance_km: distance,
         total_liters: liters, total_cost,
         avg_km_per_liter: if distance > 0.0 && liters > 0.0 { Some(distance / liters) } else { None },
+        interval_km_per_liter,
+        best_km_per_liter,
         cost_per_km: if distance > 0.0 { Some(total_cost / distance) } else { None },
     })
 }

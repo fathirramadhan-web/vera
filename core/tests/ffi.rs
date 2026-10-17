@@ -147,9 +147,23 @@ fn ffi_edit_odometer_recomputes_current_max() {
     j(ffi::call(h, "entry.remove", &format!(r#"{{"kind":"odometer","id":{oid}}}"#)));
     let v: serde_json::Value = serde_json::from_str(&ffi::call(h, "vehicle.list", "{}")).unwrap();
     assert_eq!(v["data"][0]["current_odometer"].as_f64().unwrap(), 100.0, "{v}");
-    // hapus也算: fuel id juga ikut dihapus → current kembali ke initial 0
+    // hapus jg fuel id -> current kembali ke initial 0
     j(ffi::call(h, "entry.remove", &format!(r#"{{"kind":"fuel","id":{fid}}}"#)));
     let v: serde_json::Value = serde_json::from_str(&ffi::call(h, "vehicle.list", "{}")).unwrap();
     assert_eq!(v["data"][0]["current_odometer"].as_f64().unwrap(), 0.0, "{v}");
+}
+
+#[test]
+fn ffi_history_includes_fuel_liters_and_handles_null_tax_due_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, vid, _) = seed(&dir.path().join("k2.sqlite").to_string_lossy());
+    let t = j(ffi::call(h, "tax.add", &format!(r#"{{"vehicle_id":{vid},"tax_type":"Tahunan","due_date":null,"amount":100000.0,"notes":null}}"#)));
+    assert_eq!(t["ok"], true, "{t}");
+    let v = j(ffi::call(h, "history.list", "{}"));
+    assert_eq!(v["ok"], true, "{v}");
+    let rows = v["data"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{v}");
+    let fuel = rows.iter().find(|r| r["kind"] == "fuel").unwrap();
+    assert_eq!(fuel["liters"].as_f64().unwrap(), 10.0);
 }
 

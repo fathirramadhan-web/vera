@@ -182,9 +182,12 @@ pub fn call(handle: usize, method: &str, args: &str) -> String {
             }
             "insight.efficiency" => {
                 #[derive(serde::Deserialize)]
-                struct A { vehicle_id: i64 }
+                struct A { vehicle_id: i64, from: Option<String>, to: Option<String> }
                 let a: A = parse(args)?;
-                Ok(ok(insight::avg_km_per_liter(db, a.vehicle_id)?))
+                match (a.from.as_deref(), a.to.as_deref()) {
+                    (Some(from), Some(to)) => Ok(ok(insight::avg_km_per_liter_in_range(db, a.vehicle_id, from, to)?)),
+                    _ => Ok(ok(insight::avg_km_per_liter(db, a.vehicle_id)?)),
+                }
             }
             "insight.estimate" => {
                 #[derive(serde::Deserialize)]
@@ -228,12 +231,12 @@ fn history(db: &Db, vehicle_id: Option<i64>, kind: Option<&str>, date_from: Opti
     let conn = db.lock().unwrap();
     let mut stmt = conn.prepare(
         "SELECT * FROM (
-           SELECT id,'fuel' AS kind,date,vehicle_id,total_cost AS amount,odometer,CAST(NULL AS TEXT) AS title FROM fuel_logs
-           UNION ALL SELECT id,'odometer',date,vehicle_id,CAST(NULL AS REAL),odometer,CAST(NULL AS TEXT) FROM odometer_logs
-           UNION ALL SELECT id,'maintenance',date,vehicle_id,total_cost,odometer,title FROM maintenances
-           UNION ALL SELECT id,'expense',date,vehicle_id,amount,CAST(NULL AS REAL),title FROM expenses
-           UNION ALL SELECT id,'tax',due_date AS date,vehicle_id,amount,CAST(NULL AS REAL),type FROM tax_payments
-           UNION ALL SELECT id,'document',COALESCE(issue_date,expiry_date,created_at) AS date,vehicle_id,CAST(NULL AS REAL),CAST(NULL AS REAL),title FROM documents
+           SELECT id,'fuel' AS kind,date,vehicle_id,total_cost AS amount,odometer,CAST(NULL AS TEXT) AS title,CAST(liters AS REAL) AS liters FROM fuel_logs
+           UNION ALL SELECT id,'odometer',date,vehicle_id,CAST(NULL AS REAL),odometer,CAST(NULL AS TEXT),CAST(NULL AS REAL) FROM odometer_logs
+           UNION ALL SELECT id,'maintenance',date,vehicle_id,total_cost,odometer,title,CAST(NULL AS REAL) FROM maintenances
+           UNION ALL SELECT id,'expense',date,vehicle_id,amount,CAST(NULL AS REAL),title,CAST(NULL AS REAL) FROM expenses
+           UNION ALL SELECT id,'tax',COALESCE(due_date, substr(created_at, 1, 10)) AS date,vehicle_id,amount,CAST(NULL AS REAL),type,CAST(NULL AS REAL) FROM tax_payments
+           UNION ALL SELECT id,'document',COALESCE(issue_date,expiry_date,created_at) AS date,vehicle_id,CAST(NULL AS REAL),CAST(NULL AS REAL),title,CAST(NULL AS REAL) FROM documents
          ) h WHERE (?1 IS NULL OR vehicle_id=?1)
            AND (?2 IS NULL OR kind=?2)
            AND (?3 IS NULL OR date>=?3)
@@ -249,6 +252,7 @@ fn history(db: &Db, vehicle_id: Option<i64>, kind: Option<&str>, date_from: Opti
             "amount": r.get::<_, Option<f64>>(4)?,
             "odometer": r.get::<_, Option<f64>>(5)?,
             "title": r.get::<_, Option<String>>(6)?,
+            "liters": r.get::<_, Option<f64>>(7)?,
         }))
     })?;
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)

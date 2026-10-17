@@ -31,29 +31,49 @@ class InsightPage extends StatefulWidget {
   State<InsightPage> createState() => _InsightPageState();
 }
 
+/// Format label rentang tanggal untuk ringkasan Insight.
+String formatInsightRangeLabel(DateTime from, DateTime to, {String locale = 'id'}) {
+  final fromIso = from.toIso8601String().substring(0, 10);
+  final toIso = to.toIso8601String().substring(0, 10);
+  if (from.year == to.year && from.month == to.month) {
+    if (from.day == to.day) return formatDateShort(toIso, locale: locale);
+    final monthYear = formatMonthYear(
+      '${to.year}-${to.month.toString().padLeft(2, '0')}',
+      locale: locale,
+    );
+    return '${from.day}–${to.day} $monthYear';
+  }
+  return '${formatDateShort(fromIso, locale: locale)} – ${formatDateShort(toIso, locale: locale)}';
+}
+
 class _InsightPageState extends State<InsightPage> {
   String _tab = 'bulan'; // minggu | bulan | tahun | kustom
   DateTimeRange? _customRange;
 
-  (DateTime, DateTime, String) _range(DateTime now) {
+  InsightPeriod? get _selectedPeriod => switch (_tab) {
+        'minggu' => InsightPeriod.minggu,
+        'tahun' => InsightPeriod.tahun,
+        'kustom' => _customRange == null ? InsightPeriod.bulan : null,
+        _ => InsightPeriod.bulan,
+      };
+
+  (DateTime, DateTime, String) _range(DateTime now, String loc) {
     if (_tab == 'kustom' && _customRange != null) {
       return (
         _customRange!.start,
         _customRange!.end,
-        '${formatDateShort(_customRange!.start.toIso8601String().substring(0, 10))} – ${formatDateShort(_customRange!.end.toIso8601String().substring(0, 10))}',
+        formatInsightRangeLabel(_customRange!.start, _customRange!.end, locale: loc),
       );
     }
-    final period = switch (_tab) {
-      'minggu' => InsightPeriod.minggu,
-      'tahun' => InsightPeriod.tahun,
-      _ => InsightPeriod.bulan,
-    };
+    final period = _selectedPeriod ?? InsightPeriod.bulan;
     final r = insightRange(period, now);
-    return (
-      r.from,
-      r.to,
-      '${r.from.day}–${r.to.day} ${formatMonthYear('${r.to.year}-${r.to.month.toString().padLeft(2, '0')}')}',
-    );
+    return (r.from, r.to, formatInsightRangeLabel(r.from, r.to, locale: loc));
+  }
+
+  String _fmtEff(double? val, String loc) {
+    if (val == null) return '—';
+    final s = val.toStringAsFixed(1);
+    return '${loc == 'id' ? s.replaceAll('.', ',') : s} km/L';
   }
 
   @override
@@ -80,20 +100,32 @@ class _InsightPageState extends State<InsightPage> {
     final v = widget.vehicles.where((e) => e['id'] == widget.selectedVehicleId).firstOrNull ?? widget.vehicles.first;
     final vId = (v['id'] as num).toInt();
     final now = DateTime.now();
-    final (fromDt, toDt, rangeLabel) = _range(now);
+    final (fromDt, toDt, rangeLabel) = _range(now, loc);
+    final (prevFromDt, prevToDt) = previousInsightPeriod(_selectedPeriod, fromDt, toDt);
     final from = fromDt.toIso8601String().substring(0, 10);
     final to = toDt.toIso8601String().substring(0, 10);
+    final prevFrom = prevFromDt.toIso8601String().substring(0, 10);
+    final prevTo = prevToDt.toIso8601String().substring(0, 10);
 
     final vHistory = widget.history.where((h) => h['vehicle_id'] == vId).toList();
+    final periodHistory = vHistory.where((h) {
+      final date = '${h['date'] ?? ''}';
+      return date.compareTo(from) >= 0 && date.compareTo(to) <= 0;
+    }).toList();
     final fuelRows = vHistory.where((h) => h['kind'] == 'fuel').toList();
-    final tank = fuelRows.isEmpty ? 0.0 : ((fuelRows.first['liters'] as num?)?.toDouble() ?? 25.0);
+    final periodFuelRows = periodHistory.where((h) => h['kind'] == 'fuel').toList();
+    final latestLiters = fuelRows.isEmpty ? 0.0 : ((fuelRows.first['liters'] as num?)?.toDouble() ?? 0.0);
+    final tank = latestLiters > 0 ? latestLiters : 0.0;
 
     Map<String, dynamic> d = {};
+    Map<String, dynamic> prevSummary = {};
     Map<String, dynamic>? est;
     try {
       if (widget.api != null) {
         final rawSummary = widget.api!.data('insight.summary', {'vehicle_id': vId, 'from': from, 'to': to});
         if (rawSummary is Map<String, dynamic>) d = rawSummary;
+        final rawPrev = widget.api!.data('insight.summary', {'vehicle_id': vId, 'from': prevFrom, 'to': prevTo});
+        if (rawPrev is Map<String, dynamic>) prevSummary = rawPrev;
         if (tank > 0) {
           final rawEst = widget.api!.data('insight.estimate', {'vehicle_id': vId, 'tank_liters': tank, 'today': to});
           if (rawEst is Map<String, dynamic>) est = rawEst;
@@ -101,10 +133,6 @@ class _InsightPageState extends State<InsightPage> {
       }
     } catch (_) {}
 
-    final periodHistory = vHistory.where((h) {
-      final date = '${h['date'] ?? ''}';
-      return date.compareTo(from) >= 0 && date.compareTo(to) <= 0;
-    }).toList();
     final periodOdos = periodHistory
         .map((h) => (h['odometer'] as num?)?.toDouble())
         .whereType<double>()
@@ -118,12 +146,23 @@ class _InsightPageState extends State<InsightPage> {
     final periodCostAll = periodHistory.fold<double>(0, (s, h) => s + ((h['amount'] as num?)?.toDouble() ?? 0));
     var totalCost = (d['total_cost'] as num?)?.toDouble() ?? 0;
     if (periodCostAll > totalCost) totalCost = periodCostAll;
-    final liters = (d['total_liters'] as num?)?.toDouble() ?? 0;
-    final avgEff = (d['avg_km_per_liter'] as num?)?.toDouble() ??
-        (dist > 0 && liters > 0 ? dist / liters : null);
+
+    final prevHistoryCost = vHistory.where((h) {
+      final date = '${h['date'] ?? ''}';
+      return date.compareTo(prevFrom) >= 0 && date.compareTo(prevTo) <= 0;
+    }).fold<double>(0, (s, h) => s + ((h['amount'] as num?)?.toDouble() ?? 0));
+    var prevCost = (prevSummary['total_cost'] as num?)?.toDouble() ?? 0;
+    if (prevHistoryCost > prevCost) prevCost = prevHistoryCost;
+
+    final (fallbackAvgEff, fallbackBestEff) = calcFuelIntervalEfficiency(periodFuelRows);
+    final avgEff = (d['interval_km_per_liter'] as num?)?.toDouble() ??
+        (widget.api == null ? fallbackAvgEff : null);
+    final bestEff = (d['best_km_per_liter'] as num?)?.toDouble() ??
+        (widget.api == null ? fallbackBestEff : avgEff);
     final costPerKm = dist > 0 ? totalCost / dist : (d['cost_per_km'] as num?)?.toDouble();
     final nextDays = est == null ? null : (est['days_to_next_fill'] as num?)?.toDouble();
-    final hasData = dist > 0 || totalCost > 0 || vHistory.isNotEmpty;
+    final nextLabel = nextFillText(nextDays, locale: loc);
+    final hasData = dist > 0 || totalCost > 0 || periodHistory.isNotEmpty;
 
     return ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 110),
@@ -237,7 +276,7 @@ class _InsightPageState extends State<InsightPage> {
                           Text(tr('Efisiensi BBM', loc), style: const TextStyle(fontSize: 12, color: Colors.grey)),
                           const SizedBox(height: 4),
                           Text(
-                            avgEff == null ? '0,0 km/L' : '${avgEff.toStringAsFixed(1).replaceAll('.', ',')} km/L',
+                            _fmtEff(avgEff, loc),
                             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
                           ),
                         ],
@@ -257,7 +296,12 @@ class _InsightPageState extends State<InsightPage> {
                     Text(formatMoney(totalCost, currency: widget.prefs.currency),
                         style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 2),
-                    Text(loc == 'en' ? 'Previous period Rp0' : 'Periode lalu Rp0', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                    Text(
+                      loc == 'en'
+                          ? 'Previous period ${formatMoney(prevCost, currency: widget.prefs.currency)}'
+                          : 'Periode lalu ${formatMoney(prevCost, currency: widget.prefs.currency)}',
+                      style: const TextStyle(fontSize: 11, color: Colors.grey),
+                    ),
                   ],
                 ),
               ),
@@ -272,18 +316,18 @@ class _InsightPageState extends State<InsightPage> {
                     const SizedBox(height: 14),
                     Center(
                       child: Text(
-                        fuelRows.length < 2
+                        periodFuelRows.length < 2
                             ? tr('Catat minimal 2 pengisian BBM untuk tren efisiensi.', loc)
-                            : '${loc == 'en' ? 'Average' : 'Rata-rata'} ${avgEff?.toStringAsFixed(1) ?? '0.0'} km/L · ${nextFillText(nextDays) ?? '—'}',
+                            : '${loc == 'en' ? 'Average' : 'Rata-rata'} ${_fmtEff(avgEff, loc)} · ${nextLabel ?? '—'}',
                         style: const TextStyle(fontSize: 12.5, color: Colors.grey),
                         textAlign: TextAlign.center,
                       ),
                     ),
                     const SizedBox(height: 14),
                     const Divider(),
-                    _kv(tr('Terbaik', loc), avgEff == null ? '0,0 km/L' : '${avgEff.toStringAsFixed(1)} km/L'),
+                    _kv(tr('Terbaik', loc), _fmtEff(bestEff, loc)),
                     const Divider(),
-                    _kv(tr('Perkiraan isi berikutnya', loc), nextFillText(nextDays) ?? '—'),
+                    _kv(tr('Perkiraan isi berikutnya', loc), nextLabel ?? '—'),
                   ],
                 ),
               ),
@@ -291,7 +335,11 @@ class _InsightPageState extends State<InsightPage> {
               Text(tr('Pengeluaran per bulan', loc), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               const SizedBox(height: 8),
               VeraCard(
-                child: CostChart(months: monthlyCost(vHistory, now.year), color: VeraColors.primary),
+                child: CostChart(
+                  months: monthlyCost(vHistory, now.year),
+                  color: VeraColors.primary,
+                  formatter: (val) => formatMoney(val, currency: widget.prefs.currency),
+                ),
               ),
               const SizedBox(height: 16),
               Text(tr('Per Kilometer', loc), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),

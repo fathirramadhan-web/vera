@@ -29,12 +29,19 @@ String rpCompact(double v) => 'Rp${v.toStringAsFixed(0)}';
 class CostChart extends StatelessWidget {
   final List<(String, double)> months;
   final Color color;
+  final String Function(double)? formatter;
 
-  const CostChart({super.key, required this.months, this.color = const Color(0xFF1B4FD8)});
+  const CostChart({
+    super.key,
+    required this.months,
+    this.color = const Color(0xFF1B4FD8),
+    this.formatter,
+  });
 
   @override
   Widget build(BuildContext context) {
     final max = months.fold<double>(0, (m, e) => e.$2 > m ? e.$2 : m);
+    final fmt = formatter ?? rpCompact;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -52,7 +59,15 @@ class CostChart extends StatelessWidget {
                   ),
                 ]),
               ),
-              SizedBox(width: 70, child: Text(rpCompact(value), textAlign: TextAlign.right, style: const TextStyle(fontSize: 11))),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 82,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(fmt(value), textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)),
+                ),
+              ),
             ]),
           ),
       ],
