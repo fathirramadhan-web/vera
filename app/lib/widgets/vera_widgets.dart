@@ -363,14 +363,16 @@ class SixMonthBarChart extends StatelessWidget {
                     if (data[i].$2 > 0)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          valueFormatter(data[i].$2),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            valueFormatter(data[i].$2),
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight,
+                            ),
                           ),
                         ),
                       ),

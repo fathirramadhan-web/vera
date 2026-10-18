@@ -1,10 +1,51 @@
 import 'package:flutter/material.dart';
 import 'attachment_sheet.dart';
 import 'core_api.dart';
+import 'insight_rules.dart';
 import 'locale_store.dart';
 import 'scan_page.dart';
 import 'theme.dart';
 import 'widgets/vera_widgets.dart';
+
+/// Mengurai input angka bertitik ribuan (`5.200`) atau desimal koma (`4,5`).
+double? parseFuelNumber(String raw) {
+  final cleaned = raw.trim().replaceAll('.', '').replaceAll(',', '.');
+  if (cleaned.isEmpty) return null;
+  return double.tryParse(cleaned);
+}
+
+/// Ringkasan prediksi isi BBM berikutnya pada halaman Riwayat BBM.
+String buildFuelPredictionSubtitle(
+  int fillCount, {
+  double? daysToNextFill,
+  double? remainingRangeKm,
+  double? efficiencyKmPerL,
+  String unit = 'km',
+  String locale = 'id',
+}) {
+  if (fillCount < 3) {
+    final rem = 3 - fillCount;
+    return locale == 'en'
+        ? 'Log $rem more fill-up${rem == 1 ? '' : 's'} to calculate prediction.'
+        : 'Catat $rem pengisian lagi supaya prediksi bisa dihitung.';
+  }
+  if (daysToNextFill != null) {
+    final when = nextFillText(daysToNextFill, locale: locale) ?? '';
+    final eff = efficiencyKmPerL?.toStringAsFixed(1) ?? '-';
+    return locale == 'en'
+        ? 'Estimated next fill $when (± ${remainingRangeKm?.round() ?? 0} $unit · $eff km/L).'
+        : 'Perkiraan isi $when (± ${remainingRangeKm?.round() ?? 0} $unit · $eff km/L).';
+  }
+  if (efficiencyKmPerL != null) {
+    final eff = efficiencyKmPerL.toStringAsFixed(1);
+    return locale == 'en'
+        ? 'Average $eff km/L · Log fills on different days for daily prediction.'
+        : 'Efisiensi rata-rata $eff km/L. Catat di hari berbeda untuk prediksi harian.';
+  }
+  return locale == 'en'
+      ? 'Based on your vehicle average daily consumption.'
+      : 'Berdasarkan rata-rata konsumsi harian kendaraanmu.';
+}
 
 const _defaultFuels = [
   ('Pertalite', 'bensin'),
@@ -83,13 +124,120 @@ class _FuelHistoryPageState extends State<FuelHistoryPage> {
     }
   }
 
+  (double?, double?, double?) _predictionStats(List<Map<String, dynamic>> rows, DateTime now) {
+    final targetVid = _vehicleId ??
+        (widget.vehicles.length == 1 ? (widget.vehicles.first['id'] as num).toInt() : null);
+    if (targetVid == null || rows.length < 3) return (null, null, null);
+    double? eff;
+    double? days;
+    double? rangeKm;
+    try {
+      final rawEff = widget.api.data('insight.efficiency', {'vehicle_id': targetVid});
+      if (rawEff is num) eff = rawEff.toDouble();
+      final tank = (rows.first['liters'] as num?)?.toDouble() ?? 0.0;
+      if (tank > 0) {
+        final est = widget.api.data('insight.estimate', {
+          'vehicle_id': targetVid,
+          'tank_liters': tank,
+          'today': now.toIso8601String().substring(0, 10),
+        });
+        if (est is Map<String, dynamic>) {
+          days = (est['days_to_next_fill'] as num?)?.toDouble();
+          rangeKm = (est['remaining_range_km'] as num?)?.toDouble();
+        }
+      }
+    } catch (_) {}
+    return (days, rangeKm, eff);
+  }
+
+  Future<void> _openFuelDetail(Map<String, dynamic> row) async {
+    final id = (row['id'] as num?)?.toInt();
+    if (id == null) return;
+    Map<String, dynamic>? detail;
+    try {
+      final raw = widget.api.data('entry.get', {'kind': 'fuel', 'id': id});
+      if (raw is Map<String, dynamic>) detail = raw;
+    } catch (_) {}
+    if (!mounted) return;
+    final d = detail ?? row;
+    final liters = (d['liters'] as num?)?.toDouble();
+    final ppl = (d['price_per_liter'] as num?)?.toDouble();
+    final station = d['station']?.toString();
+    final notes = d['notes']?.toString();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                notes != null && notes.isNotEmpty ? notes : 'Isi BBM',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+              _detailKv('Tanggal', formatDateShort('${d['date'] ?? row['date']}')),
+              _detailKv('Odometer', formatKm(d['odometer'] ?? row['odometer'], unit: widget.prefs.distanceUnit)),
+              _detailKv('Total biaya', formatMoney(d['total_cost'] ?? row['amount'], currency: widget.prefs.currency)),
+              if (liters != null) _detailKv('Jumlah liter', '${liters.toStringAsFixed(2).replaceAll('.', ',')} L'),
+              if (ppl != null && ppl > 0)
+                _detailKv('Harga / liter', formatMoney(ppl, currency: widget.prefs.currency)),
+              if (station != null && station.isNotEmpty) _detailKv('SPBU', station),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        widget.api.data('entry.remove', {'kind': 'fuel', 'id': id});
+                        _reloadLocal();
+                      },
+                      icon: const Icon(Icons.delete_outline, color: VeraColors.danger),
+                      label: const Text('Hapus', style: TextStyle(color: VeraColors.danger)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Tutup'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _detailKv(String k, String v) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(k, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+            Text(v, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final rows = _fuelRows;
+    final hasAnyFuel = _history.any((h) => h['kind'] == 'fuel');
     final now = DateTime.now();
     final sixMonths = _lastSixMonths(rows, now);
     final monthTotal = sixMonths.last.$2;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final (predDays, predRangeKm, predEff) = _predictionStats(rows, now);
+    final loc = widget.locale.locale;
 
     return Scaffold(
       appBar: AppBar(
@@ -107,7 +255,7 @@ class _FuelHistoryPageState extends State<FuelHistoryPage> {
           ),
         ],
       ),
-      floatingActionButton: rows.isEmpty
+      floatingActionButton: !hasAnyFuel && rows.isEmpty
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _openForm(),
@@ -116,7 +264,7 @@ class _FuelHistoryPageState extends State<FuelHistoryPage> {
               icon: const Icon(Icons.add, color: VeraColors.accent),
               label: const Text('Isi BBM'),
             ),
-      body: rows.isEmpty
+      body: !hasAnyFuel
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -177,9 +325,14 @@ class _FuelHistoryPageState extends State<FuelHistoryPage> {
                               children: [
                                 const Text('Prediksi isi berikutnya', style: TextStyle(fontWeight: FontWeight.w700)),
                                 Text(
-                                  rows.length < 3
-                                      ? 'Catat ${3 - rows.length} pengisian lagi supaya prediksi bisa dihitung.'
-                                      : 'Berdasarkan rata-rata konsumsi harian kendaraanmu.',
+                                  buildFuelPredictionSubtitle(
+                                    rows.length,
+                                    daysToNextFill: predDays,
+                                    remainingRangeKm: predRangeKm,
+                                    efficiencyKmPerL: predEff,
+                                    unit: widget.prefs.distanceUnit,
+                                    locale: loc,
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight,
@@ -219,30 +372,42 @@ class _FuelHistoryPageState extends State<FuelHistoryPage> {
                   onChanged: (v) => setState(() => _vehicleId = v),
                 ),
                 const SizedBox(height: 12),
-                VeraCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        formatMonthYear('${now.year}-${now.month.toString().padLeft(2, '0')}'),
-                        style: TextStyle(fontSize: 12, color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
+                if (rows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: Text(
+                        'Belum ada pengisian BBM untuk kendaraan ini.',
+                        style: TextStyle(color: Colors.grey),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatMoney(monthTotal, currency: widget.prefs.currency),
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 10),
-                      SixMonthBarChart(
-                        data: sixMonths,
-                        color: VeraColors.catFuel,
-                        valueFormatter: (v) => formatMoneyCompact(v, currency: widget.prefs.currency),
-                      ),
-                    ],
+                    ),
+                  )
+                else ...[
+                  VeraCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          formatMonthYear('${now.year}-${now.month.toString().padLeft(2, '0')}'),
+                          style: TextStyle(fontSize: 12, color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          formatMoney(monthTotal, currency: widget.prefs.currency),
+                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 10),
+                        SixMonthBarChart(
+                          data: sixMonths,
+                          color: VeraColors.catFuel,
+                          valueFormatter: (v) => formatMoneyCompact(v, currency: widget.prefs.currency),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                ..._groupedCards(rows),
+                  const SizedBox(height: 18),
+                  ..._groupedCards(rows),
+                ],
               ],
             ),
     );
@@ -292,6 +457,7 @@ class _FuelHistoryPageState extends State<FuelHistoryPage> {
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: VeraCard(
+              onTap: () => _openFuelDetail(r),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Row(
                 children: [
@@ -311,7 +477,8 @@ class _FuelHistoryPageState extends State<FuelHistoryPage> {
                       children: [
                         Text(r['title']?.toString() ?? 'Isi BBM', style: const TextStyle(fontWeight: FontWeight.w700)),
                         Text(
-                          '${formatDateDayMonth('${r['date']}')} · ${formatKm(r['odometer'], unit: widget.prefs.distanceUnit)}',
+                          '${formatDateDayMonth('${r['date']}')} · ${formatKm(r['odometer'], unit: widget.prefs.distanceUnit)}'
+                          '${r['liters'] is num ? ' · ${(r['liters'] as num).toStringAsFixed(2).replaceAll('.', ',')} L' : ''}',
                           style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                       ],
@@ -486,16 +653,18 @@ class _FuelEntryWizardPageState extends State<FuelEntryWizardPage> {
     super.dispose();
   }
 
-  double get _total => double.tryParse(_totalCtrl.text.replaceAll('.', '').replaceAll(',', '')) ?? 0;
-  double get _pricePerLiter => double.tryParse(_priceCtrl.text.replaceAll('.', '').replaceAll(',', '')) ?? 0;
-  double get _liters => (_total > 0 && _pricePerLiter > 0) ? _total / _pricePerLiter : (_total > 0 ? _total / 10000 : 0);
+  double get _total => parseFuelNumber(_totalCtrl.text) ?? 0;
+  double get _pricePerLiter => parseFuelNumber(_priceCtrl.text) ?? 0;
+  double get _liters => (_total > 0 && _pricePerLiter > 0)
+      ? _total / _pricePerLiter
+      : (_total > 0 && widget.prefs.currency != 'USD' ? _total / 10000 : 0);
 
   Map<String, dynamic> get _vehicle =>
       widget.vehicles.where((v) => v['id'] == _vehicleId).firstOrNull ?? widget.vehicles.first;
 
   Future<void> _save() async {
-    final odo = double.tryParse(_odoCtrl.text.replaceAll('.', '').trim());
-    if (odo == null || _total <= 0) {
+    final odo = parseFuelNumber(_odoCtrl.text);
+    if (odo == null || odo < 0 || _total <= 0) {
       setState(() => _error = 'Odometer dan total bayar wajib valid.');
       return;
     }
@@ -586,52 +755,50 @@ class _FuelEntryWizardPageState extends State<FuelEntryWizardPage> {
                 if (_step >= 2) ...[
                   _botPrompt('Berapa yang kamu bayar?'),
                   if (_step == 2)
-                    VeraCard(
-                      margin: const EdgeInsets.only(left: 44, bottom: 14),
-                      child: Column(
-                        children: [
-                          Row(
+                    Builder(
+                      builder: (context) {
+                        final isDark = Theme.of(context).brightness == Brightness.dark;
+                        final moneyPrefix = widget.prefs.currency == 'USD' ? r'$ ' : 'Rp ';
+                        return VeraCard(
+                          margin: const EdgeInsets.only(left: 44, bottom: 14),
+                          child: Column(
                             children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _totalCtrl,
-                                  keyboardType: TextInputType.number,
-                                  onChanged: (_) => setState(() {}),
-                                  decoration: const InputDecoration(labelText: 'Total bayar *', prefixText: 'Rp '),
-                                ),
+                              TextField(
+                                controller: _totalCtrl,
+                                keyboardType: TextInputType.number,
+                                onChanged: (_) => setState(() {}),
+                                decoration: InputDecoration(labelText: 'Total bayar *', prefixText: moneyPrefix),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextField(
-                                  controller: _priceCtrl,
-                                  keyboardType: TextInputType.number,
-                                  onChanged: (_) => setState(() {}),
-                                  decoration: const InputDecoration(labelText: 'Harga per liter', prefixText: 'Rp '),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _priceCtrl,
+                                keyboardType: TextInputType.number,
+                                onChanged: (_) => setState(() {}),
+                                decoration: InputDecoration(labelText: 'Harga per liter', prefixText: moneyPrefix),
+                              ),
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.water_drop_outlined, size: 18, color: VeraColors.primary),
+                                    const SizedBox(width: 8),
+                                    const Expanded(child: Text('Kamu dapat', style: TextStyle(color: VeraColors.primary, fontWeight: FontWeight.w600))),
+                                    Text(
+                                      _liters > 0 ? '${_liters.toStringAsFixed(2).replaceAll('.', ',')} L' : '—',
+                                      style: const TextStyle(fontWeight: FontWeight.w700, color: VeraColors.primary),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: VeraColors.primarySoft,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.water_drop_outlined, size: 18, color: VeraColors.primary),
-                                const SizedBox(width: 8),
-                                const Expanded(child: Text('Kamu dapat', style: TextStyle(color: VeraColors.primary, fontWeight: FontWeight.w600))),
-                                Text(
-                                  _liters > 0 ? '${_liters.toStringAsFixed(2).replaceAll('.', ',')} L' : '—',
-                                  style: const TextStyle(fontWeight: FontWeight.w700, color: VeraColors.primary),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                        );
+                      },
                     )
                   else
                     _userBubble(
@@ -693,7 +860,7 @@ class _FuelEntryWizardPageState extends State<FuelEntryWizardPage> {
                     )
                   else
                     _userBubble(
-                      '${formatDateShort(_date.toIso8601String().substring(0, 10))} · ${formatKm(double.tryParse(_odoCtrl.text) ?? 0, unit: widget.prefs.distanceUnit)}',
+                      '${formatDateShort(_date.toIso8601String().substring(0, 10))} · ${formatKm(parseFuelNumber(_odoCtrl.text) ?? 0, unit: widget.prefs.distanceUnit)}',
                       () => setState(() => _step = 3),
                     ),
                 ],
@@ -737,7 +904,8 @@ class _FuelEntryWizardPageState extends State<FuelEntryWizardPage> {
                         }
                         setState(() => _step = 3);
                       } else {
-                        if ((double.tryParse(_odoCtrl.text) ?? -1) < 0) {
+                        final odo = parseFuelNumber(_odoCtrl.text);
+                        if (odo == null || odo < 0) {
                           showVeraSnack(context, 'Masukkan odometer yang valid.');
                           return;
                         }
