@@ -167,3 +167,24 @@ fn ffi_history_includes_fuel_liters_and_handles_null_tax_due_date() {
     assert_eq!(fuel["liters"].as_f64().unwrap(), 10.0);
 }
 
+#[test]
+fn ffi_maintenance_entry_get_includes_cost_items() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, vid, _) = seed(&dir.path().join("m2.sqlite").to_string_lossy());
+    let m = j(ffi::call(
+        h,
+        "maintenance.add",
+        &format!(r#"{{"vehicle_id":{vid},"parent_id":null,"date":"2026-12-07","odometer":200.0,"title":"Oli Mesin","workshop_id":null,"category_id":null,"notes":null,"next_date":null,"next_odometer":null,"items":[["Oli",65000.0],["Jasa",15000.0]]}}"#),
+    ));
+    assert_eq!(m["ok"], true, "{m}");
+    let mid = m["data"].as_i64().unwrap();
+    let got = j(ffi::call(h, "entry.get", &format!(r#"{{"kind":"maintenance","id":{mid}}}"#)));
+    assert_eq!(got["ok"], true, "{got}");
+    let items = got["data"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{got}");
+    assert_eq!(items[0]["name"], "Oli");
+    assert_eq!(items[0]["cost"], 65000.0);
+    assert_eq!(items[1]["name"], "Jasa");
+    assert_eq!(items[1]["cost"], 15000.0);
+}
+

@@ -29,13 +29,27 @@ const defaultServiceCategories = <ServiceCatDef>[
   ServiceCatDef('Lainnya', Icons.more_horiz_rounded, Color(0xFF64748B), 0, 0),
 ];
 
-ServiceCatDef findCatDef(String? title) {
+ServiceCatDef findCatDef(String? title, {AppPrefsController? prefs, String? vehicleType}) {
   if (title == null) return defaultServiceCategories.last;
-  for (final c in defaultServiceCategories) {
+  for (final c in serviceCategoriesForVehicle(prefs, vehicleType)) {
     if (title.toLowerCase().contains(c.name.toLowerCase())) return c;
   }
   return defaultServiceCategories.last;
 }
+
+/// Gabungkan kategori servis bawaan + kategori kustom milik jenis kendaraan.
+List<ServiceCatDef> serviceCategoriesForVehicle(AppPrefsController? prefs, String? vType) => [
+      ...defaultServiceCategories,
+      if (prefs != null)
+        for (final c in prefs.customCategories.where((c) => vType == null || c['vehicle_type'] == vType))
+          ServiceCatDef(
+            '${c['name'] ?? ''}',
+            Icons.build_circle_outlined,
+            VeraColors.primary,
+            (c['km'] as num?)?.toInt() ?? 0,
+            (c['months'] as num?)?.toInt() ?? 0,
+          ),
+    ];
 
 /// Halaman Perawatan (meniru `25` & `16b` dengan desain VERA).
 class MaintenanceListPage extends StatefulWidget {
@@ -139,6 +153,7 @@ class _MaintenanceListPageState extends State<MaintenanceListPage> {
   @override
   Widget build(BuildContext context) {
     final rows = _rows;
+    final hasAnyMaintenance = _history.any((h) => h['kind'] == 'maintenance');
     final schedules = _serviceReminders;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -148,7 +163,7 @@ class _MaintenanceListPageState extends State<MaintenanceListPage> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Perawatan')),
-      floatingActionButton: rows.isEmpty
+      floatingActionButton: !hasAnyMaintenance
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _openForm(),
@@ -157,7 +172,7 @@ class _MaintenanceListPageState extends State<MaintenanceListPage> {
               icon: const Icon(Icons.add, color: VeraColors.accent),
               label: const Text('Catat perawatan'),
             ),
-      body: rows.isEmpty
+      body: !hasAnyMaintenance
           ? ListView(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
               children: [
@@ -200,6 +215,16 @@ class _MaintenanceListPageState extends State<MaintenanceListPage> {
                 ),
                 const SizedBox(height: 10),
                 _topShortcuts(context),
+                if (rows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: Text(
+                        'Belum ada perawatan untuk kendaraan ini.',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    ),
+                  ),
                 if (schedules.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   const Row(
@@ -417,6 +442,10 @@ class MaintenanceDetailPage extends StatelessWidget {
     final title = '${detail['title'] ?? 'Perawatan'}';
     final nextOdo = detail['next_odometer'];
     final nextDate = detail['next_date'];
+    final rawItems = detail['items'];
+    final items = rawItems is List
+        ? rawItems.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+        : const <Map<String, dynamic>>[];
 
     return Scaffold(
       appBar: AppBar(
@@ -493,9 +522,16 @@ class MaintenanceDetailPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(formatKm(detail['odometer'], unit: ''), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          formatKm(detail['odometer'], unit: prefs.distanceUnit),
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                        ),
+                      ),
                       const SizedBox(height: 2),
-                      Text('Odometer ${prefs.distanceUnit}', style: const TextStyle(color: Colors.grey, fontSize: 11)),
+                      const Text('Odometer', style: TextStyle(color: Colors.grey, fontSize: 11)),
                     ],
                   ),
                 ),
@@ -504,18 +540,38 @@ class MaintenanceDetailPage extends StatelessWidget {
               Expanded(
                 child: VeraCard(
                   padding: const EdgeInsets.all(14),
-                  child: const Column(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('1', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                      SizedBox(height: 2),
-                      Text('Item', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                      Text('${items.isNotEmpty ? items.length : 1}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                      const SizedBox(height: 2),
+                      const Text('Item', style: TextStyle(color: Colors.grey, fontSize: 11)),
                     ],
                   ),
                 ),
               ),
             ],
           ),
+          if (items.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const Text('Rincian biaya', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            const SizedBox(height: 8),
+            VeraCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Column(
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    _row(
+                      '${items[i]['name'] ?? 'Item'}',
+                      formatMoney(items[i]['cost'], currency: prefs.currency),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           const Text('Lainnya', style: TextStyle(fontSize: 12, color: Colors.grey)),
           const SizedBox(height: 8),
@@ -558,8 +614,14 @@ class MaintenanceDetailPage extends StatelessWidget {
         child: Row(
           children: [
             Text(k, style: const TextStyle(color: Colors.grey)),
-            const Spacer(),
-            Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                v,
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
           ],
         ),
       );
@@ -678,11 +740,9 @@ class _MaintenanceCategoryPageState extends State<MaintenanceCategoryPage> {
   @override
   Widget build(BuildContext context) {
     final q = _searchCtrl.text.trim().toLowerCase();
-    final cats = [
-      ...defaultServiceCategories,
-      for (final c in widget.prefs.customCategories.where((c) => c['vehicle_type'] == _vType))
-        ServiceCatDef(c['name'] as String, Icons.build_circle_outlined, VeraColors.primary, c['km'] as int? ?? 0, c['months'] as int? ?? 0),
-    ].where((c) => q.isEmpty || c.name.toLowerCase().contains(q)).toList();
+    final cats = serviceCategoriesForVehicle(widget.prefs, _vType)
+        .where((c) => q.isEmpty || c.name.toLowerCase().contains(q))
+        .toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Kategori perawatan')),
@@ -913,8 +973,8 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
   }
 
   void _applyCategoryInterval(String catName, int currentKm) {
-    final def = findCatDef(catName);
     final vType = '${_vehicle['vehicle_type'] ?? 'car'}';
+    final def = findCatDef(catName, prefs: widget.prefs, vehicleType: vType);
     final override = widget.prefs.categoryIntervals['$vType:$catName'];
     final intKm = override?['km'] ?? def.defaultKm;
     final intMo = override?['months'] ?? def.defaultMonths;
@@ -926,15 +986,15 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
     if (_itemized && _items.isNotEmpty) {
       return _items.fold<double>(
         0,
-        (s, e) => s + (double.tryParse(e.$2.text.replaceAll('.', '')) ?? 0),
+        (s, e) => s + (parseNumericInput(e.$2.text) ?? 0),
       );
     }
-    return double.tryParse(_costCtrl.text.replaceAll('.', '').replaceAll(',', '')) ?? 0;
+    return parseNumericInput(_costCtrl.text) ?? 0;
   }
 
   Future<void> _save() async {
-    final odo = double.tryParse(_odoCtrl.text.replaceAll('.', '').trim()) ?? 0;
-    final nextOdo = double.tryParse(_nextOdoCtrl.text.replaceAll('.', '').trim());
+    final odo = parseNumericInput(_odoCtrl.text) ?? 0;
+    final nextOdo = parseNumericInput(_nextOdoCtrl.text);
     final nextDateStr = _nextDate?.toIso8601String().substring(0, 10);
     final notesCombined = [
       if (_workshopCtrl.text.trim().isNotEmpty) 'Bengkel: ${_workshopCtrl.text.trim()}',
@@ -946,7 +1006,7 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
           ? [
               for (final it in _items)
                 if (it.$1.text.trim().isNotEmpty)
-                  [it.$1.text.trim(), double.tryParse(it.$2.text.replaceAll('.', '')) ?? 0.0],
+                  [it.$1.text.trim(), parseNumericInput(it.$2.text) ?? 0.0],
             ]
           : [
               [_category ?? 'Servis', _totalCost],
@@ -1048,9 +1108,9 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        for (final c in defaultServiceCategories)
+                        for (final c in serviceCategoriesForVehicle(widget.prefs, '${_vehicle['vehicle_type'] ?? 'car'}'))
                           _pill(c.name, icon: c.icon, iconColor: c.color, onTap: () {
-                            final cur = int.tryParse(_odoCtrl.text.replaceAll('.', '')) ?? 0;
+                            final cur = (parseNumericInput(_odoCtrl.text) ?? 0).round();
                             setState(() {
                               _category = c.name;
                               _applyCategoryInterval(c.name, cur);
@@ -1131,7 +1191,7 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
                     )
                   else
                     _userBubble(
-                      '${formatDateShort(_date.toIso8601String().substring(0, 10))} · ${formatKm(double.tryParse(_odoCtrl.text) ?? 0)}',
+                      '${formatDateShort(_date.toIso8601String().substring(0, 10))} · ${formatKm(parseNumericInput(_odoCtrl.text) ?? 0, unit: widget.prefs.distanceUnit)}',
                       () => setState(() => _step = 3),
                     ),
                 ],
@@ -1142,7 +1202,24 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
                     VeraCard(
                       margin: const EdgeInsets.only(left: 44, bottom: 14),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (widget.prefs.workshops.isNotEmpty) ...[
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final ws in widget.prefs.workshops)
+                                  if ((ws['name'] ?? '').isNotEmpty)
+                                    ActionChip(
+                                      avatar: const Icon(Icons.storefront_outlined, size: 15, color: VeraColors.primary),
+                                      label: Text(ws['name']!, style: const TextStyle(fontSize: 12)),
+                                      onPressed: () => setState(() => _workshopCtrl.text = ws['name']!),
+                                    ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                          ],
                           TextField(
                             controller: _workshopCtrl,
                             decoration: const InputDecoration(
@@ -1169,49 +1246,54 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
                 if (_step >= 5) ...[
                   _botPrompt('Berapa biayanya? Rinci per komponen, atau isi totalnya saja.'),
                   if (_step == 5)
-                    VeraCard(
-                      margin: const EdgeInsets.only(left: 44, bottom: 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          TextButton.icon(
-                            onPressed: () {
-                              setState(() {
-                                _itemized = !_itemized;
-                                if (_itemized && _items.isEmpty) {
-                                  _items.add((TextEditingController(), TextEditingController()));
-                                }
-                              });
-                            },
-                            icon: Icon(_itemized ? Icons.summarize_outlined : Icons.add_circle_outline),
-                            label: Text(_itemized ? 'Isi total saja' : 'Rinci per komponen'),
-                          ),
-                          if (!_itemized)
-                            TextField(
-                              controller: _costCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(labelText: 'Total Biaya', prefixText: 'Rp '),
-                            )
-                          else ...[
-                            for (var i = 0; i < _items.length; i++)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Row(
-                                  children: [
-                                    Expanded(flex: 3, child: TextField(controller: _items[i].$1, decoration: const InputDecoration(hintText: 'Komponen'))),
-                                    const SizedBox(width: 8),
-                                    Expanded(flex: 2, child: TextField(controller: _items[i].$2, keyboardType: TextInputType.number, decoration: const InputDecoration(prefixText: 'Rp '))),
-                                  ],
-                                ),
+                    Builder(
+                      builder: (context) {
+                        final moneyPrefix = widget.prefs.currency == 'USD' ? r'$ ' : 'Rp ';
+                        return VeraCard(
+                          margin: const EdgeInsets.only(left: 44, bottom: 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              TextButton.icon(
+                                onPressed: () {
+                                  setState(() {
+                                    _itemized = !_itemized;
+                                    if (_itemized && _items.isEmpty) {
+                                      _items.add((TextEditingController(), TextEditingController()));
+                                    }
+                                  });
+                                },
+                                icon: Icon(_itemized ? Icons.summarize_outlined : Icons.add_circle_outline),
+                                label: Text(_itemized ? 'Isi total saja' : 'Rinci per komponen'),
                               ),
-                            TextButton.icon(
-                              onPressed: () => setState(() => _items.add((TextEditingController(), TextEditingController()))),
-                              icon: const Icon(Icons.add),
-                              label: const Text('Tambah komponen'),
-                            ),
-                          ],
-                        ],
-                      ),
+                              if (!_itemized)
+                                TextField(
+                                  controller: _costCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(labelText: 'Total Biaya', prefixText: moneyPrefix),
+                                )
+                              else ...[
+                                for (var i = 0; i < _items.length; i++)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Row(
+                                      children: [
+                                        Expanded(flex: 3, child: TextField(controller: _items[i].$1, decoration: const InputDecoration(hintText: 'Komponen'))),
+                                        const SizedBox(width: 8),
+                                        Expanded(flex: 2, child: TextField(controller: _items[i].$2, keyboardType: TextInputType.number, decoration: InputDecoration(prefixText: moneyPrefix))),
+                                      ],
+                                    ),
+                                  ),
+                                TextButton.icon(
+                                  onPressed: () => setState(() => _items.add((TextEditingController(), TextEditingController()))),
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('Tambah komponen'),
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      },
                     )
                   else
                     _userBubble(formatMoney(_totalCost, currency: widget.prefs.currency), () => setState(() => _step = 5)),
@@ -1227,7 +1309,12 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(color: VeraColors.primarySoft, borderRadius: BorderRadius.circular(12)),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? VeraColors.primarySoftDark
+                                  : VeraColors.primarySoft,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -1272,9 +1359,13 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
                     )
                   else ...[
                     _userBubble(
-                      '${_nextOdoCtrl.text.isNotEmpty ? '${_nextOdoCtrl.text} km' : ''}'
-                      '${_nextOdoCtrl.text.isNotEmpty && _nextDate != null ? ' · ' : ''}'
-                      '${_nextDate != null ? formatDateShort(_nextDate!.toIso8601String().substring(0, 10)) : ''}',
+                      () {
+                        final parts = [
+                          if (_nextOdoCtrl.text.trim().isNotEmpty) '${_nextOdoCtrl.text.trim()} ${widget.prefs.distanceUnit}',
+                          if (_nextDate != null) formatDateShort(_nextDate!.toIso8601String().substring(0, 10)),
+                        ];
+                        return parts.isEmpty ? 'Tidak diatur' : parts.join(' · ');
+                      }(),
                       () => setState(() => _step = 6),
                     ),
                     _botPrompt('Sudah lengkap. Periksa sekali lagi, lalu simpan.'),
@@ -1300,7 +1391,7 @@ class _MaintenanceWizardPageState extends State<MaintenanceWizardPage> {
                           child: FilledButton.icon(
                             onPressed: () {
                               if (_step == 3) {
-                                final cur = int.tryParse(_odoCtrl.text.replaceAll('.', '')) ?? 0;
+                                final cur = (parseNumericInput(_odoCtrl.text) ?? 0).round();
                                 _applyCategoryInterval(_category ?? 'Servis', cur);
                               }
                               setState(() => _step++);

@@ -25,6 +25,13 @@ String formatMoneyCompact(dynamic n, {String currency = 'IDR'}) {
   return 'Rp${val.round()}';
 }
 
+/// Mengurai angka input pengguna yang memakai titik ribuan (`5.200`) atau koma desimal (`4,5`).
+double? parseNumericInput(String raw) {
+  final cleaned = raw.trim().replaceAll('.', '').replaceAll(',', '.');
+  if (cleaned.isEmpty) return null;
+  return double.tryParse(cleaned);
+}
+
 /// Format angka kilometer dengan pemisah titik ribuan.
 String formatKm(dynamic n, {String unit = 'km'}) {
   final val = (n as num?)?.round() ?? 0;

@@ -8,11 +8,7 @@ import 'theme.dart';
 import 'widgets/vera_widgets.dart';
 
 /// Mengurai input angka bertitik ribuan (`5.200`) atau desimal koma (`4,5`).
-double? parseFuelNumber(String raw) {
-  final cleaned = raw.trim().replaceAll('.', '').replaceAll(',', '.');
-  if (cleaned.isEmpty) return null;
-  return double.tryParse(cleaned);
-}
+double? parseFuelNumber(String raw) => parseNumericInput(raw);
 
 /// Ringkasan prediksi isi BBM berikutnya pada halaman Riwayat BBM.
 String buildFuelPredictionSubtitle(

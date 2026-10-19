@@ -46,6 +46,21 @@ pub fn get(db: &Db, kind: &str, id: i64) -> Result<serde_json::Value> {
             rusqlite::types::Value::Blob(b) => serde_json::Value::from(b),
         });
     }
+    if kind == "maintenance" {
+        let mut istmt = conn.prepare(
+            "SELECT id, name, cost FROM maintenance_cost_items WHERE maintenance_id=?1 ORDER BY id",
+        )?;
+        let items: Vec<serde_json::Value> = istmt
+            .query_map(params![id], |r| {
+                Ok(serde_json::json!({
+                    "id": r.get::<_, i64>(0)?,
+                    "name": r.get::<_, String>(1)?,
+                    "cost": r.get::<_, f64>(2)?,
+                }))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        obj.insert("items".into(), serde_json::Value::Array(items));
+    }
     Ok(serde_json::Value::Object(obj))
 }
 
