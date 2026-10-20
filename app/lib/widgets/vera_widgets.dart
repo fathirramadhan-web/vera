@@ -25,11 +25,21 @@ String formatMoneyCompact(dynamic n, {String currency = 'IDR'}) {
   return 'Rp${val.round()}';
 }
 
-/// Mengurai angka input pengguna yang memakai titik ribuan (`5.200`) atau koma desimal (`4,5`).
+/// Mengurai angka input pengguna: mendukung titik ribuan (`5.200`),
+/// koma desimal (`4,5`), format campuran (`1.250,5`), serta desimal titik standar (`5520.0`, `4.25`).
 double? parseNumericInput(String raw) {
-  final cleaned = raw.trim().replaceAll('.', '').replaceAll(',', '.');
-  if (cleaned.isEmpty) return null;
-  return double.tryParse(cleaned);
+  final s = raw.trim();
+  if (s.isEmpty) return null;
+  if (s.contains('.') && s.contains(',')) {
+    return double.tryParse(s.replaceAll('.', '').replaceAll(',', '.'));
+  }
+  if (s.contains(',')) {
+    return double.tryParse(s.replaceAll(',', '.'));
+  }
+  if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(s)) {
+    return double.tryParse(s.replaceAll('.', ''));
+  }
+  return double.tryParse(s);
 }
 
 /// Format angka kilometer dengan pemisah titik ribuan.

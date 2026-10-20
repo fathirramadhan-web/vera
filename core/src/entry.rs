@@ -64,6 +64,44 @@ pub fn get(db: &Db, kind: &str, id: i64) -> Result<serde_json::Value> {
     Ok(serde_json::Value::Object(obj))
 }
 
+fn validate_update_field(kind: &str, k: &str, v: &serde_json::Value) -> Result<()> {
+    let num_val = v.as_f64();
+    match (kind, k) {
+        (_, "odometer") => {
+            let n = num_val.ok_or_else(|| Error::Invalid("odometer harus berupa angka".into()))?;
+            if n < 0.0 { return Err(Error::Invalid("odometer negatif".into())); }
+        }
+        ("fuel", "liters") => {
+            let n = num_val.ok_or_else(|| Error::Invalid("liter harus berupa angka".into()))?;
+            if n <= 0.0 { return Err(Error::Invalid("liter harus > 0".into())); }
+        }
+        ("fuel", "price_per_liter") => {
+            if !v.is_null() {
+                let n = num_val.ok_or_else(|| Error::Invalid("harga per liter harus berupa angka".into()))?;
+                if n < 0.0 { return Err(Error::Invalid("harga per liter negatif".into())); }
+            }
+        }
+        ("expense" | "tax", "amount") => {
+            let n = num_val.ok_or_else(|| Error::Invalid("nominal harus berupa angka".into()))?;
+            if n < 0.0 { return Err(Error::Invalid("nominal negatif".into())); }
+        }
+        ("expense", "category") => {
+            let cat = v.as_str().ok_or_else(|| Error::Invalid("kategori harus teks".into()))?;
+            if !crate::model::EXPENSE_CATEGORIES.contains(&cat) {
+                return Err(Error::Invalid(format!("kategori '{}' tidak dikenal", cat)));
+            }
+        }
+        ("document", "type") => {
+            let dt = v.as_str().ok_or_else(|| Error::Invalid("tipe dokumen harus teks".into()))?;
+            if !crate::model::DOCUMENT_TYPES.contains(&dt) {
+                return Err(Error::Invalid(format!("tipe dokumen '{}' tidak dikenal", dt)));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 pub fn update(db: &Db, kind: &str, id: i64, fields: &serde_json::Map<String, serde_json::Value>) -> Result<()> {
     let table = table(kind)?;
     if fields.is_empty() { return Ok(()); }
@@ -80,6 +118,7 @@ pub fn update(db: &Db, kind: &str, id: i64, fields: &serde_json::Map<String, ser
     let mut vals: Vec<rusqlite::types::Value> = Vec::new();
     for (k, v) in fields {
         if !allowed.contains(&k.as_str()) { return Err(Error::Invalid(format!("kolom '{}' tidak bisa diubah", k))); }
+        validate_update_field(kind, k, v)?;
         sets.push(format!("{k}=?{}", sets.len() + 1));
         vals.push(match v {
             serde_json::Value::Null => rusqlite::types::Value::Null,
@@ -94,15 +133,29 @@ pub fn update(db: &Db, kind: &str, id: i64, fields: &serde_json::Map<String, ser
     sets.push(format!("updated_at=?{}", id_param));
     vals.push(rusqlite::types::Value::Text(crate::now()));
     vals.push(rusqlite::types::Value::Integer(id));
-    let conn = db.lock().unwrap();
-    let vid: Option<i64> = conn.query_row(&format!("SELECT vehicle_id FROM {table} WHERE id=?1"),
+    let mut conn = db.lock().unwrap();
+    let tx = conn.transaction()?;
+    let vid: Option<i64> = tx.query_row(&format!("SELECT vehicle_id FROM {table} WHERE id=?1"),
         params![id], |r| r.get::<_, i64>(0)).optional()?;
     let sql = format!("UPDATE {table} SET {} WHERE id=?{}", sets.join(","), id_param + 1);
-    let n = conn.execute(&sql, rusqlite::params_from_iter(vals))?;
+    let n = tx.execute(&sql, rusqlite::params_from_iter(vals))?;
     if n == 0 { return Err(Error::NotFound("entri tidak ditemukan".into())); }
-    if fields.contains_key("odometer") {
-        if let Some(vid) = vid { crate::fuel::recompute_odometer(&conn, vid)?; }
+    if kind == "fuel" && (fields.contains_key("liters") || fields.contains_key("price_per_liter")) {
+        let (liters, ppl): (f64, Option<f64>) = tx.query_row(
+            "SELECT liters, price_per_liter FROM fuel_logs WHERE id=?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if let Some(price) = ppl {
+            tx.execute("UPDATE fuel_logs SET total_cost=?1 WHERE id=?2", params![liters * price, id])?;
+        } else if fields.get("price_per_liter") == Some(&serde_json::Value::Null) {
+            tx.execute("UPDATE fuel_logs SET total_cost=0.0 WHERE id=?1", params![id])?;
+        }
     }
+    if fields.contains_key("odometer") {
+        if let Some(vid) = vid { crate::fuel::recompute_odometer(&tx, vid)?; }
+    }
+    tx.commit()?;
     Ok(())
 }
 

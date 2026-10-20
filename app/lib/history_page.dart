@@ -60,12 +60,15 @@ class HistoryPage extends StatefulWidget {
 
 class _HistoryPageState extends State<HistoryPage> {
   int? _filterVehicleId;
+  bool _allVehicles = false;
   String _kind = 'all';
   String _month = 'all';
   DateTimeRange? _customRange;
 
+  int? get _effectiveVehicleId => _allVehicles ? null : (_filterVehicleId ?? widget.vehicleId);
+
   List<Map<String, dynamic>> get _filtered => widget.items.where((h) {
-        final vFilter = _filterVehicleId ?? widget.vehicleId;
+        final vFilter = _effectiveVehicleId;
         if (vFilter != null && (h['vehicle_id'] as num?)?.toInt() != vFilter) return false;
         if (_kind != 'all' && h['kind'] != _kind) return false;
         if (_customRange != null) {
@@ -88,7 +91,7 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Future<void> _openFilterSheet() async {
-    var vId = _filterVehicleId;
+    var vId = _effectiveVehicleId;
     var kind = _kind;
     var useCustom = _customRange != null;
     var range = _customRange;
@@ -188,6 +191,7 @@ class _HistoryPageState extends State<HistoryPage> {
                       child: FilledButton(
                         onPressed: () {
                           setState(() {
+                            _allVehicles = vId == null;
                             _filterVehicleId = vId;
                             _kind = kind;
                             _customRange = useCustom ? range : null;
@@ -272,9 +276,9 @@ class _HistoryPageState extends State<HistoryPage> {
   Widget build(BuildContext context) {
     final loc = widget.locale.locale;
     final items = _filtered;
-    final activeVehicle = (_filterVehicleId ?? widget.vehicleId) == null
+    final activeVehicle = _effectiveVehicleId == null
         ? tr('Semua kendaraan', loc)
-        : vehicleDisplayName(widget.vehicles.where((v) => v['id'] == (_filterVehicleId ?? widget.vehicleId)).firstOrNull ?? {});
+        : vehicleDisplayName(widget.vehicles.where((v) => v['id'] == _effectiveVehicleId).firstOrNull ?? {});
     final activeKind = _kind == 'all' ? (loc == 'en' ? 'All types' : 'Semua jenis') : tr(kindLabels[_kind] ?? _kind, loc);
 
     // Hitung catatan terbesar untuk ringkasan Motto
@@ -519,6 +523,8 @@ class _EditSheet extends StatefulWidget {
 
 class _EditSheetState extends State<_EditSheet> {
   late final _controllers = <String, TextEditingController>{};
+  late final _initialText = <String, String>{};
+  String? _error;
 
   static const _fields = {
     'fuel': ['date', 'odometer', 'liters', 'price_per_liter', 'station', 'notes'],
@@ -545,11 +551,25 @@ class _EditSheetState extends State<_EditSheet> {
     'expiry_date': 'Kedaluwarsa',
   };
 
+  static const _numericKeys = {'odometer', 'liters', 'price_per_liter', 'amount'};
+  static const _requiredNumericKeys = {'odometer', 'liters', 'amount'};
+
+  String _formatInitial(String key, dynamic raw) {
+    if (raw == null) return '';
+    if (_numericKeys.contains(key) && raw is num) {
+      return raw == raw.roundToDouble() ? '${raw.round()}' : '$raw';
+    }
+    final s = '$raw';
+    return s == 'null' ? '' : s;
+  }
+
   @override
   void initState() {
     super.initState();
     for (final f in _fields[widget.kind] ?? const <String>[]) {
-      _controllers[f] = TextEditingController(text: '${widget.data[f] ?? ''}'.replaceAll('null', ''));
+      final text = _formatInitial(f, widget.data[f]);
+      _initialText[f] = text;
+      _controllers[f] = TextEditingController(text: text);
     }
   }
 
@@ -561,18 +581,33 @@ class _EditSheetState extends State<_EditSheet> {
     super.dispose();
   }
 
-  static const _numericKeys = {'odometer', 'liters', 'price_per_liter', 'amount'};
-
   void _save() {
     final fields = <String, dynamic>{};
     for (final e in _controllers.entries) {
-      final original = '${widget.data[e.key] ?? ''}'.replaceAll('null', '');
+      final original = _initialText[e.key] ?? '';
       if (e.value.text == original) continue;
       final text = e.value.text.trim();
       if (text.isEmpty) {
+        if (_requiredNumericKeys.contains(e.key)) {
+          setState(() => _error = '${_labels[e.key] ?? e.key} wajib diisi.');
+          return;
+        }
         fields[e.key] = null;
       } else if (_numericKeys.contains(e.key)) {
-        fields[e.key] = num.tryParse(text.replaceAll(',', '.')) ?? text;
+        final parsed = parseNumericInput(text);
+        if (parsed == null) {
+          setState(() => _error = '${_labels[e.key] ?? e.key} harus berupa angka valid.');
+          return;
+        }
+        if (e.key == 'liters' && parsed <= 0) {
+          setState(() => _error = 'Liter harus lebih besar dari 0.');
+          return;
+        }
+        if (parsed < 0) {
+          setState(() => _error = '${_labels[e.key] ?? e.key} tidak boleh negatif.');
+          return;
+        }
+        fields[e.key] = parsed;
       } else {
         fields[e.key] = text;
       }
@@ -592,7 +627,18 @@ class _EditSheetState extends State<_EditSheet> {
             for (final e in _controllers.entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: TextField(controller: e.value, decoration: InputDecoration(labelText: _labels[e.key] ?? e.key)),
+                child: TextField(
+                  controller: e.value,
+                  keyboardType: _numericKeys.contains(e.key)
+                      ? const TextInputType.numberWithOptions(decimal: true)
+                      : TextInputType.text,
+                  decoration: InputDecoration(labelText: _labels[e.key] ?? e.key),
+                ),
+              ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(_error!, style: const TextStyle(color: VeraColors.danger, fontSize: 13)),
               ),
             FilledButton(onPressed: _save, child: Text(tr('Simpan perubahan', widget.locale.locale))),
           ],

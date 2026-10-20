@@ -188,3 +188,26 @@ fn ffi_maintenance_entry_get_includes_cost_items() {
     assert_eq!(items[1]["cost"], 15000.0);
 }
 
+#[test]
+fn ffi_entry_update_recomputes_fuel_total_cost_and_validates_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, vid, fid) = seed(&dir.path().join("u2.sqlite").to_string_lossy());
+    // Seed fuel has 10.0 L * 10000.0 = 100000.0. Updating liters -> 12.0 must update total_cost -> 120000.0
+    let upd = j(ffi::call(h, "entry.update", &format!(r#"{{"kind":"fuel","id":{fid},"fields":{{"liters":12.0}}}}"#)));
+    assert_eq!(upd["ok"], true, "{upd}");
+    let got = j(ffi::call(h, "entry.get", &format!(r#"{{"kind":"fuel","id":{fid}}}"#)));
+    assert_eq!(got["data"]["total_cost"].as_f64().unwrap(), 120000.0);
+    let hist = j(ffi::call(h, "history.list", "{}"));
+    assert_eq!(hist["data"][0]["amount"].as_f64().unwrap(), 120000.0);
+
+    // Reject negative odometer / non-positive liters / unknown expense category
+    let bad_liters = j(ffi::call(h, "entry.update", &format!(r#"{{"kind":"fuel","id":{fid},"fields":{{"liters":0.0}}}}"#)));
+    assert_eq!(bad_liters["ok"], false, "{bad_liters}");
+    let bad_odo = j(ffi::call(h, "entry.update", &format!(r#"{{"kind":"fuel","id":{fid},"fields":{{"odometer":-5.0}}}}"#)));
+    assert_eq!(bad_odo["ok"], false, "{bad_odo}");
+
+    let eid = j(ffi::call(h, "expense.add", &format!(r#"{{"vehicle_id":{vid},"date":"2026-01-01","category":"parking","title":"Parkir","amount":5000.0,"notes":null}}"#)))["data"].as_i64().unwrap();
+    let bad_cat = j(ffi::call(h, "entry.update", &format!(r#"{{"kind":"expense","id":{eid},"fields":{{"category":"bogus"}}}}"#)));
+    assert_eq!(bad_cat["ok"], false, "{bad_cat}");
+}
+
