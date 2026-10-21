@@ -4,6 +4,91 @@ import 'core_api.dart';
 import 'theme.dart';
 import 'widgets/vera_widgets.dart';
 
+/// Mengurutkan event odometer dari terbaru `(date DESC, odometer DESC, id DESC)`.
+List<Map<String, dynamic>> sortOdometerEventsDesc(List<Map<String, dynamic>> events) {
+  final list = events.map((e) => Map<String, dynamic>.from(e)).toList();
+  list.sort((a, b) {
+    final dc = '${b['date'] ?? ''}'.compareTo('${a['date'] ?? ''}');
+    if (dc != 0) return dc;
+    final oc = ((b['odometer'] as num?) ?? 0).compareTo((a['odometer'] as num?) ?? 0);
+    if (oc != 0) return oc;
+    return ((b['id'] as num?) ?? 0).compareTo((a['id'] as num?) ?? 0);
+  });
+  return list;
+}
+
+/// Menghitung selisih jarak total per kendaraan (`sum(max - min)` tiap kendaraan).
+double computeOdometerDelta(List<Map<String, dynamic>> events) {
+  final bounds = <int, (double, double)>{};
+  for (final e in events) {
+    final odo = (e['odometer'] as num?)?.toDouble();
+    final vid = (e['vehicle_id'] as num?)?.toInt();
+    if (odo == null || vid == null) continue;
+    final cur = bounds[vid];
+    if (cur == null) {
+      bounds[vid] = (odo, odo);
+    } else {
+      bounds[vid] = (odo < cur.$1 ? odo : cur.$1, odo > cur.$2 ? odo : cur.$2);
+    }
+  }
+  return bounds.values.fold<double>(0.0, (s, b) => s + (b.$2 - b.$1).clamp(0.0, 9999999.0));
+}
+
+/// Menghitung jarak per bulan selama 6 bulan terakhir per kendaraan secara akurat.
+List<(String, double)> computeMonthlyOdometerDistance(List<Map<String, dynamic>> events, DateTime now) {
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  final months = <(String, String)>[];
+  for (var offset = 5; offset >= 0; offset--) {
+    final d = DateTime(now.year, now.month - offset, 1);
+    months.add((names[d.month - 1], '${d.year}-${d.month.toString().padLeft(2, '0')}'));
+  }
+
+  final byVehicle = <int, List<Map<String, dynamic>>>{};
+  for (final e in events) {
+    final vid = (e['vehicle_id'] as num?)?.toInt();
+    if (vid != null && e['odometer'] is num) byVehicle.putIfAbsent(vid, () => []).add(e);
+  }
+
+  final totals = List<double>.filled(months.length, 0.0);
+  for (final vRows in byVehicle.values) {
+    vRows.sort((a, b) {
+      final dc = '${a['date'] ?? ''}'.compareTo('${b['date'] ?? ''}');
+      if (dc != 0) return dc;
+      return ((a['odometer'] as num?) ?? 0).compareTo((b['odometer'] as num?) ?? 0);
+    });
+    final firstPrefix = months.first.$2;
+    double? carryMax;
+    for (final r in vRows) {
+      final d = '${r['date'] ?? ''}';
+      if (d.compareTo(firstPrefix) < 0) {
+        final o = (r['odometer'] as num).toDouble();
+        if (carryMax == null || o > carryMax) carryMax = o;
+      }
+    }
+    for (var i = 0; i < months.length; i++) {
+      final prefix = months[i].$2;
+      double? mMin;
+      double? mMax;
+      for (final r in vRows) {
+        if ('${r['date'] ?? ''}'.startsWith(prefix)) {
+          final o = (r['odometer'] as num).toDouble();
+          if (mMin == null || o < mMin) mMin = o;
+          if (mMax == null || o > mMax) mMax = o;
+        }
+      }
+      if (mMax != null && mMin != null) {
+        final base = carryMax ?? mMin;
+        if (mMax > base) totals[i] += (mMax - base);
+        if (carryMax == null || mMax > carryMax) carryMax = mMax;
+      }
+    }
+  }
+
+  return [
+    for (var i = 0; i < months.length; i++) (months[i].$1, totals[i]),
+  ];
+}
+
 /// Halaman Odometer (`27_odometer.png` & `28_odometer_form.png`).
 class OdometerPage extends StatefulWidget {
   final CoreApi api;
@@ -29,6 +114,7 @@ class OdometerPage extends StatefulWidget {
 
 class _OdometerPageState extends State<OdometerPage> {
   int? _vehicleId;
+  late List<Map<String, dynamic>> _vehicles = widget.vehicles;
   late List<Map<String, dynamic>> _history = widget.history;
 
   @override
@@ -37,27 +123,36 @@ class _OdometerPageState extends State<OdometerPage> {
     _vehicleId = widget.initialVehicleId;
   }
 
-  List<Map<String, dynamic>> get _odoEvents => _history
-      .where((h) => h['odometer'] != null && (_vehicleId == null || h['vehicle_id'] == _vehicleId))
-      .toList();
+  List<Map<String, dynamic>> get _odoEvents => sortOdometerEventsDesc(
+        _history
+            .where((h) => h['odometer'] != null && (_vehicleId == null || h['vehicle_id'] == _vehicleId))
+            .toList(),
+      );
 
   Future<void> _reloadLocal() async {
+    final v = widget.api.data('vehicle.list') as List;
     final h = widget.api.data('history.list') as List;
-    if (mounted) setState(() => _history = h.map((e) => Map<String, dynamic>.from(e as Map)).toList());
+    if (mounted) {
+      setState(() {
+        _vehicles = v.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _history = h.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      });
+    }
     await widget.onChanged();
   }
 
   Future<void> _add() async {
-    if (widget.vehicles.isEmpty) {
+    if (_vehicles.isEmpty) {
       showVeraSnack(context, 'Tambah kendaraan dulu.');
       return;
     }
-    final vId = _vehicleId ?? (widget.vehicles.first['id'] as int);
-    final v = widget.vehicles.where((e) => e['id'] == vId).firstOrNull ?? widget.vehicles.first;
+    final vId = _vehicleId ?? (_vehicles.first['id'] as int);
+    final v = _vehicles.where((e) => e['id'] == vId).firstOrNull ?? _vehicles.first;
     final last = (v['current_odometer'] as num?)?.toDouble() ?? 0;
     final odoCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
     var date = DateTime.now();
+    String? errMsg;
 
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -78,7 +173,7 @@ class _OdometerPageState extends State<OdometerPage> {
               TextField(
                 controller: odoCtrl,
                 autofocus: true,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
                   labelText: 'Angka odometer terbaru',
                   suffixText: widget.prefs.distanceUnit,
@@ -105,14 +200,18 @@ class _OdometerPageState extends State<OdometerPage> {
               ),
               const SizedBox(height: 10),
               TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Catatan (opsional)')),
+              if (errMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(errMsg!, style: const TextStyle(color: VeraColors.danger, fontSize: 12.5)),
+              ],
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: () {
-                    final val = double.tryParse(odoCtrl.text.replaceAll('.', '').trim());
+                    final val = parseNumericInput(odoCtrl.text);
                     if (val == null || val < last) {
-                      showVeraSnack(ctx, 'Odometer tidak boleh mundur di bawah ${formatKm(last)}.');
+                      setS(() => errMsg = 'Odometer tidak boleh mundur di bawah ${formatKm(last, unit: widget.prefs.distanceUnit)}.');
                       return;
                     }
                     Navigator.pop(ctx, true);
@@ -126,7 +225,7 @@ class _OdometerPageState extends State<OdometerPage> {
       ),
     );
     if (ok == true) {
-      final val = double.tryParse(odoCtrl.text.replaceAll('.', '').trim());
+      final val = parseNumericInput(odoCtrl.text);
       if (val == null) return;
       try {
         widget.api.data('odometer.add', {
@@ -147,9 +246,12 @@ class _OdometerPageState extends State<OdometerPage> {
   Widget build(BuildContext context) {
     final rows = _odoEvents;
     final latest = rows.isNotEmpty ? (rows.first['odometer'] as num).toDouble() : 0.0;
-    final oldest = rows.isNotEmpty ? (rows.last['odometer'] as num).toDouble() : 0.0;
-    final delta = (latest - oldest).clamp(0, 9999999);
+    final delta = computeOdometerDelta(rows);
     final now = DateTime.now();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final monthly = computeMonthlyOdometerDistance(rows, now);
+    final activeMonths = monthly.where((e) => e.$2 > 0).length;
+    final avgMonthly = activeMonths > 0 ? (monthly.fold<double>(0, (s, e) => s + e.$2) / activeMonths) : delta;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Odometer')),
@@ -166,8 +268,8 @@ class _OdometerPageState extends State<OdometerPage> {
           MascotSpeechBanner(
             pose: vehicleMascotPose(
               _vehicleId == null
-                  ? widget.vehicles.firstOrNull
-                  : widget.vehicles.where((e) => e['id'] == _vehicleId).firstOrNull,
+                  ? _vehicles.firstOrNull
+                  : _vehicles.where((e) => e['id'] == _vehicleId).firstOrNull,
             ),
             message: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,7 +290,7 @@ class _OdometerPageState extends State<OdometerPage> {
           ),
           const SizedBox(height: 12),
           VehicleSelectorStrip(
-            vehicles: widget.vehicles,
+            vehicles: _vehicles,
             selectedId: _vehicleId,
             totalCount: rows.length,
             onChanged: (v) => setState(() => _vehicleId = v),
@@ -205,20 +307,23 @@ class _OdometerPageState extends State<OdometerPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text('Jarak per bulan', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                        Text('± ${formatKm(delta, unit: widget.prefs.distanceUnit)}',
+                        Text('± ${formatKm(avgMonthly, unit: widget.prefs.distanceUnit)}',
                             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                       ],
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(color: VeraColors.primarySoft, borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(
+                        color: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       child: const Text('Rata-rata', style: TextStyle(color: VeraColors.primary, fontSize: 11, fontWeight: FontWeight.w600)),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 SixMonthBarChart(
-                  data: _monthlyDistance(now, delta.toDouble()),
+                  data: monthly,
                   color: VeraColors.catOdometer,
                   valueFormatter: (v) => '${v.round()}',
                 ),
@@ -257,7 +362,10 @@ class _OdometerPageState extends State<OdometerPage> {
                   if (i == 0)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(color: VeraColors.primarySoft, borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(
+                        color: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       child: const Text('Terbaru', style: TextStyle(color: VeraColors.primary, fontSize: 11, fontWeight: FontWeight.w700)),
                     ),
                 ],
@@ -268,14 +376,6 @@ class _OdometerPageState extends State<OdometerPage> {
         ],
       ),
     );
-  }
-
-  List<(String, double)> _monthlyDistance(DateTime now, double delta) {
-    const names = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-    return [
-      for (var offset = 5; offset >= 0; offset--)
-        (names[DateTime(now.year, now.month - offset, 1).month - 1], offset == 0 ? delta : 0.0),
-    ];
   }
 }
 
@@ -303,6 +403,7 @@ class TaxPage extends StatefulWidget {
 }
 
 class _TaxPageState extends State<TaxPage> {
+  late int? _vehicleId = widget.initialVehicleId;
   late List<Map<String, dynamic>> _history = widget.history;
 
   Future<void> _reloadLocal() async {
@@ -316,7 +417,7 @@ class _TaxPageState extends State<TaxPage> {
       showVeraSnack(context, 'Tambah kendaraan dulu.');
       return;
     }
-    final targetVehicle = widget.vehicles.where((e) => e['id'] == widget.initialVehicleId).firstOrNull ?? widget.vehicles.first;
+    final targetVehicle = widget.vehicles.where((e) => e['id'] == _vehicleId).firstOrNull ?? widget.vehicles.first;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _ChatSimpleWizard(
@@ -328,6 +429,7 @@ class _TaxPageState extends State<TaxPage> {
           ],
           amountLabel: 'Nominal pajak',
           dateLabel: 'Jatuh tempo berikutnya',
+          currency: widget.prefs.currency,
           onSave: (choice, amount, date, notes) async {
             final vId = (targetVehicle['id'] as num).toInt();
             final dStr = date.toIso8601String().substring(0, 10);
@@ -362,14 +464,21 @@ class _TaxPageState extends State<TaxPage> {
     }
   }
 
+  Future<void> _remove(Map<String, dynamic> r) async {
+    widget.api.data('entry.remove', {'kind': 'tax', 'id': r['id']});
+    await _reloadLocal();
+    if (mounted) showVeraSnack(context, 'Pembayaran pajak dihapus.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = _history
-        .where((h) => h['kind'] == 'tax' && (widget.initialVehicleId == null || h['vehicle_id'] == widget.initialVehicleId))
+        .where((h) => h['kind'] == 'tax' && (_vehicleId == null || h['vehicle_id'] == _vehicleId))
         .toList();
+    final hasAny = _history.any((h) => h['kind'] == 'tax');
     return Scaffold(
       appBar: AppBar(title: const Text('Pajak kendaraan')),
-      floatingActionButton: rows.isEmpty
+      floatingActionButton: !hasAny
           ? null
           : FloatingActionButton.extended(
               onPressed: _add,
@@ -378,7 +487,7 @@ class _TaxPageState extends State<TaxPage> {
               icon: const Icon(Icons.add, color: VeraColors.accent),
               label: const Text('Catat pembayaran'),
             ),
-      body: rows.isEmpty
+      body: !hasAny
           ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -393,36 +502,53 @@ class _TaxPageState extends State<TaxPage> {
                 ],
               ),
             )
-          : ListView.separated(
+          : ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 100),
-              itemCount: rows.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final r = rows[i];
-                return VeraCard(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(color: VeraColors.catTax.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-                        child: const Icon(Icons.receipt_long_outlined, color: VeraColors.catTax),
+              children: [
+                VehicleSelectorStrip(
+                  vehicles: widget.vehicles,
+                  selectedId: _vehicleId,
+                  totalCount: rows.length,
+                  onChanged: (v) => setState(() => _vehicleId = v),
+                ),
+                const SizedBox(height: 12),
+                if (rows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(child: Text('Belum ada pembayaran pajak untuk kendaraan ini.', style: TextStyle(color: Colors.grey))),
+                  )
+                else
+                  for (final r in rows) ...[
+                    VeraCard(
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(color: VeraColors.catTax.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                            child: const Icon(Icons.receipt_long_outlined, color: VeraColors.catTax),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(r['title'] == '5_tahunan' ? 'Pajak 5 Tahunan' : 'Pajak Tahunan', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                Text('Jatuh tempo ${formatDateShort('${r['date']}')}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                          Text(formatMoney(r['amount'], currency: widget.prefs.currency), style: const TextStyle(fontWeight: FontWeight.w700)),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 18, color: Colors.grey),
+                            onPressed: () => _remove(r),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(r['title'] == '5_tahunan' ? 'Pajak 5 Tahunan' : 'Pajak Tahunan', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text('Jatuh tempo ${formatDateShort('${r['date']}')}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                          ],
-                        ),
-                      ),
-                      Text(formatMoney(r['amount'], currency: widget.prefs.currency), style: const TextStyle(fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                );
-              },
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+              ],
             ),
     );
   }
@@ -452,6 +578,7 @@ class ExpensePage extends StatefulWidget {
 }
 
 class _ExpensePageState extends State<ExpensePage> {
+  late int? _vehicleId = widget.initialVehicleId;
   late List<Map<String, dynamic>> _history = widget.history;
 
   Future<void> _reloadLocal() async {
@@ -473,7 +600,7 @@ class _ExpensePageState extends State<ExpensePage> {
       'Asuransi': 'insurance',
       'Lainnya': 'other',
     };
-    final targetVehicle = widget.vehicles.where((e) => e['id'] == widget.initialVehicleId).firstOrNull ?? widget.vehicles.first;
+    final targetVehicle = widget.vehicles.where((e) => e['id'] == _vehicleId).firstOrNull ?? widget.vehicles.first;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _ChatSimpleWizard(
@@ -489,6 +616,7 @@ class _ExpensePageState extends State<ExpensePage> {
           ],
           amountLabel: 'Nominal pengeluaran',
           dateLabel: 'Tanggal',
+          currency: widget.prefs.currency,
           onSave: (choice, amount, date, notes) async {
             final vId = (targetVehicle['id'] as num).toInt();
             final id = widget.api.data('expense.add', {
@@ -516,14 +644,21 @@ class _ExpensePageState extends State<ExpensePage> {
     }
   }
 
+  Future<void> _remove(Map<String, dynamic> r) async {
+    widget.api.data('entry.remove', {'kind': 'expense', 'id': r['id']});
+    await _reloadLocal();
+    if (mounted) showVeraSnack(context, 'Pengeluaran dihapus.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = _history
-        .where((h) => h['kind'] == 'expense' && (widget.initialVehicleId == null || h['vehicle_id'] == widget.initialVehicleId))
+        .where((h) => h['kind'] == 'expense' && (_vehicleId == null || h['vehicle_id'] == _vehicleId))
         .toList();
+    final hasAny = _history.any((h) => h['kind'] == 'expense');
     return Scaffold(
       appBar: AppBar(title: const Text('Pengeluaran')),
-      floatingActionButton: rows.isEmpty
+      floatingActionButton: !hasAny
           ? null
           : FloatingActionButton.extended(
               onPressed: _add,
@@ -532,7 +667,7 @@ class _ExpensePageState extends State<ExpensePage> {
               icon: const Icon(Icons.add, color: VeraColors.accent),
               label: const Text('Catat pengeluaran'),
             ),
-      body: rows.isEmpty
+      body: !hasAny
           ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -547,36 +682,53 @@ class _ExpensePageState extends State<ExpensePage> {
                 ],
               ),
             )
-          : ListView.separated(
+          : ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 100),
-              itemCount: rows.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final r = rows[i];
-                return VeraCard(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(color: VeraColors.catExpense.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-                        child: const Icon(Icons.payments_outlined, color: VeraColors.catExpense),
+              children: [
+                VehicleSelectorStrip(
+                  vehicles: widget.vehicles,
+                  selectedId: _vehicleId,
+                  totalCount: rows.length,
+                  onChanged: (v) => setState(() => _vehicleId = v),
+                ),
+                const SizedBox(height: 12),
+                if (rows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(child: Text('Belum ada pengeluaran untuk kendaraan ini.', style: TextStyle(color: Colors.grey))),
+                  )
+                else
+                  for (final r in rows) ...[
+                    VeraCard(
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(color: VeraColors.catExpense.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                            child: const Icon(Icons.payments_outlined, color: VeraColors.catExpense),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(r['title']?.toString() ?? 'Pengeluaran', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                Text(formatDateShort('${r['date']}'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                          Text(formatMoney(r['amount'], currency: widget.prefs.currency), style: const TextStyle(fontWeight: FontWeight.w700)),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 18, color: Colors.grey),
+                            onPressed: () => _remove(r),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(r['title']?.toString() ?? 'Pengeluaran', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text(formatDateShort('${r['date']}'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                          ],
-                        ),
-                      ),
-                      Text(formatMoney(r['amount'], currency: widget.prefs.currency), style: const TextStyle(fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                );
-              },
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+              ],
             ),
     );
   }
@@ -606,6 +758,7 @@ class DocumentPage extends StatefulWidget {
 }
 
 class _DocumentPageState extends State<DocumentPage> {
+  late int? _vehicleId = widget.initialVehicleId;
   late List<Map<String, dynamic>> _history = widget.history;
 
   Future<void> _reloadLocal() async {
@@ -628,7 +781,7 @@ class _DocumentPageState extends State<DocumentPage> {
       'Dokumen pembelian': 'purchase_document',
       'Lainnya': 'other',
     };
-    final targetVehicle = widget.vehicles.where((e) => e['id'] == widget.initialVehicleId).firstOrNull ?? widget.vehicles.first;
+    final targetVehicle = widget.vehicles.where((e) => e['id'] == _vehicleId).firstOrNull ?? widget.vehicles.first;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _ChatSimpleWizard(
@@ -645,6 +798,7 @@ class _DocumentPageState extends State<DocumentPage> {
           ],
           amountLabel: null,
           dateLabel: 'Masa berlaku',
+          currency: widget.prefs.currency,
           onSave: (choice, _, date, notes) async {
             final vId = (targetVehicle['id'] as num).toInt();
             final dStr = date.toIso8601String().substring(0, 10);
@@ -673,14 +827,21 @@ class _DocumentPageState extends State<DocumentPage> {
     }
   }
 
+  Future<void> _remove(Map<String, dynamic> r) async {
+    widget.api.data('entry.remove', {'kind': 'document', 'id': r['id']});
+    await _reloadLocal();
+    if (mounted) showVeraSnack(context, 'Dokumen dihapus.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = _history
-        .where((h) => h['kind'] == 'document' && (widget.initialVehicleId == null || h['vehicle_id'] == widget.initialVehicleId))
+        .where((h) => h['kind'] == 'document' && (_vehicleId == null || h['vehicle_id'] == _vehicleId))
         .toList();
+    final hasAny = _history.any((h) => h['kind'] == 'document');
     return Scaffold(
       appBar: AppBar(title: const Text('Dokumen')),
-      floatingActionButton: rows.isEmpty
+      floatingActionButton: !hasAny
           ? null
           : FloatingActionButton.extended(
               onPressed: _add,
@@ -689,7 +850,7 @@ class _DocumentPageState extends State<DocumentPage> {
               icon: const Icon(Icons.add, color: VeraColors.accent),
               label: const Text('Tambah dokumen'),
             ),
-      body: rows.isEmpty
+      body: !hasAny
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -708,41 +869,58 @@ class _DocumentPageState extends State<DocumentPage> {
                 ),
               ),
             )
-          : ListView.separated(
+          : ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 100),
-              itemCount: rows.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final r = rows[i];
-                return VeraCard(
-                  onTap: () => showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => AttachmentSheet(api: widget.api, kind: 'document', entryId: r['id'] as int),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(color: VeraColors.catDocument.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-                        child: const Icon(Icons.folder_outlined, color: VeraColors.catDocument),
+              children: [
+                VehicleSelectorStrip(
+                  vehicles: widget.vehicles,
+                  selectedId: _vehicleId,
+                  totalCount: rows.length,
+                  onChanged: (v) => setState(() => _vehicleId = v),
+                ),
+                const SizedBox(height: 12),
+                if (rows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(child: Text('Belum ada dokumen untuk kendaraan ini.', style: TextStyle(color: Colors.grey))),
+                  )
+                else
+                  for (final r in rows) ...[
+                    VeraCard(
+                      onTap: () => showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => AttachmentSheet(api: widget.api, kind: 'document', entryId: r['id'] as int),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(r['title']?.toString() ?? 'Dokumen', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text(formatDateShort('${r['date']}'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                          ],
-                        ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(color: VeraColors.catDocument.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                            child: const Icon(Icons.folder_outlined, color: VeraColors.catDocument),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(r['title']?.toString() ?? 'Dokumen', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                Text(formatDateShort('${r['date']}'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.attach_file, size: 18, color: Colors.grey),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 18, color: Colors.grey),
+                            onPressed: () => _remove(r),
+                          ),
+                        ],
                       ),
-                      const Icon(Icons.attach_file, size: 18, color: Colors.grey),
-                    ],
-                  ),
-                );
-              },
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+              ],
             ),
     );
   }
@@ -755,6 +933,7 @@ class _ChatSimpleWizard extends StatefulWidget {
   final List<(String, IconData, Color)> choices;
   final String? amountLabel;
   final String dateLabel;
+  final String currency;
   final Future<void> Function(String choice, double amount, DateTime date, String notes) onSave;
 
   const _ChatSimpleWizard({
@@ -763,6 +942,7 @@ class _ChatSimpleWizard extends StatefulWidget {
     required this.choices,
     required this.amountLabel,
     required this.dateLabel,
+    this.currency = 'IDR',
     required this.onSave,
   });
 
@@ -859,8 +1039,11 @@ class _ChatSimpleWizardState extends State<_ChatSimpleWizard> {
                         if (widget.amountLabel != null) ...[
                           TextField(
                             controller: _amountCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(labelText: widget.amountLabel, prefixText: 'Rp '),
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: InputDecoration(
+                              labelText: widget.amountLabel,
+                              prefixText: widget.currency == 'USD' ? r'$ ' : 'Rp ',
+                            ),
                           ),
                           const SizedBox(height: 12),
                         ],
@@ -905,7 +1088,7 @@ class _ChatSimpleWizardState extends State<_ChatSimpleWizard> {
                     onPressed: _saving
                         ? null
                         : () async {
-                            final parsed = double.tryParse(_amountCtrl.text.replaceAll('.', '').replaceAll(',', '').trim());
+                            final parsed = parseNumericInput(_amountCtrl.text);
                             if (widget.amountLabel != null && (parsed == null || parsed <= 0)) {
                               showVeraSnack(context, 'Masukkan nominal yang valid.');
                               return;
