@@ -776,7 +776,12 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
         .where((s) => s.isNotEmpty)
         .join(' ')
         .toUpperCase();
-    final odoVal = double.tryParse(_odo.text.trim().replaceAll('.', '')) ?? 0.0;
+    final rawOdo = _odo.text.trim();
+    final odoVal = rawOdo.isEmpty ? 0.0 : (parseNumericInput(rawOdo) ?? -1.0);
+    if (odoVal < 0) {
+      setState(() => _error = 'Odometer awal harus berupa angka valid (>= 0).');
+      return;
+    }
     try {
       final created = widget.api.data('vehicle.add', {
         'vehicle_type': _type,
@@ -788,6 +793,15 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
         'initial_odometer': odoVal,
       }) as Map<String, dynamic>;
       final id = (created['id'] as num).toInt();
+
+      if (rawOdo.isNotEmpty || odoVal > 0) {
+        widget.api.data('odometer.add', {
+          'vehicle_id': id,
+          'date': _odoDate.toIso8601String().substring(0, 10),
+          'odometer': odoVal,
+          'notes': 'Odometer awal',
+        });
+      }
 
       await widget.prefs.setVehicleMeta(id, {
         if (_fuelName != null) 'fuel': _fuelName!,
@@ -1132,7 +1146,10 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                           TextField(
                             controller: _buyPrice,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Harga beli', prefixText: 'Rp '),
+                            decoration: InputDecoration(
+                              labelText: 'Harga beli',
+                              prefixText: widget.prefs.currency == 'USD' ? r'$ ' : 'Rp ',
+                            ),
                           ),
                         ],
                       ],

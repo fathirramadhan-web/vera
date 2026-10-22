@@ -34,6 +34,21 @@ class _FakeCoreApi implements CoreApi {
         final id = (args!['id'] as num).toInt();
         vehicles.removeWhere((v) => (v['id'] as num).toInt() == id);
         return true;
+      case 'vehicle.add':
+        final created = {
+          'id': 3,
+          'brand': args!['brand'],
+          'model': args['model'],
+          'nickname': args['nickname'],
+          'vehicle_type': args['vehicle_type'],
+          'initial_odometer': args['initial_odometer'],
+          'current_odometer': args['initial_odometer'],
+        };
+        vehicles.add(created);
+        return created;
+      case 'odometer.add':
+        history.add({'id': 200, 'kind': 'odometer', ...args!});
+        return 200;
       default:
         throw UnimplementedError(method);
     }
@@ -187,5 +202,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('AvanzaBaru'), findsNothing);
     expect(find.text('SiGesit'), findsOneWidget);
+  });
+
+  testWidgets('AddVehicleWizard menyimpan tanggal dan angka odometer awal ke odometer.add', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = AppPrefsController();
+    await prefs.load();
+
+    final api = _FakeCoreApi([], []);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: VeraTheme.build(Brightness.light),
+        home: AddVehicleWizard(api: api, prefs: prefs),
+      ),
+    );
+
+    // Step 1 -> Lanjut
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+
+    // Step 2 -> Pick brand Toyota -> Pick model Avanza -> Lanjut
+    await tester.tap(find.text('Pilih merek'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Toyota');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Toyota').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih model'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Avanza').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+
+    // Step 3 -> enter odometer 15.000 -> Tambah kendaraan
+    expect(find.text('Odometer saat ini'), findsOneWidget);
+    final odoField = find.byType(TextField).last;
+    await tester.ensureVisible(odoField);
+    await tester.enterText(odoField, '15.000');
+    await tester.pumpAndSettle();
+    final submitBtn = find.byIcon(Icons.add);
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
+    await tester.pumpAndSettle();
+
+    expect(api.vehicles.length, 1);
+    expect(api.vehicles.first['initial_odometer'], 15000.0);
+    expect(api.history.length, 1);
+    expect(api.history.first['kind'], 'odometer');
+    expect(api.history.first['odometer'], 15000.0);
+    expect(api.history.first['notes'], 'Odometer awal');
   });
 }
