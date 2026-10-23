@@ -17,10 +17,20 @@ pub struct Manifest {
 }
 
 const TABLES: &[&str] = &[
-    "vehicles", "fuel_types", "odometer_logs", "fuel_logs", "workshops",
-    "maintenance_categories", "maintenances", "maintenance_cost_items",
-    "expenses", "tax_payments", "documents", "reminders", "attachments",
     "app_preferences",
+    "fuel_types",
+    "workshops",
+    "maintenance_categories",
+    "attachments",
+    "vehicles",
+    "odometer_logs",
+    "fuel_logs",
+    "maintenances",
+    "maintenance_cost_items",
+    "expenses",
+    "tax_payments",
+    "documents",
+    "reminders",
 ];
 
 /// Ekspor seluruh data ke ZIP (manifest.json + data/<table>.json).
@@ -160,19 +170,24 @@ pub fn import_with_files(db: &Db, bytes: &[u8], attachments_dir: Option<&Path>) 
         Vec::new()
     };
 
+    payloads.sort_by_key(|(t, _)| TABLES.iter().position(|x| *x == t.as_str()).unwrap_or(usize::MAX));
+
     let mut conn = db.lock().unwrap();
     let tx = conn.transaction()?;
-    for table in TABLES {
+    for table in TABLES.iter().rev() {
         tx.execute(&format!("DELETE FROM {table}"), [])?;
     }
-    for (table, rows) in payloads {
+    for (table, mut rows) in payloads {
+        if table == "maintenances" {
+            rows = order_maintenances(rows);
+        }
         for row in rows {
             let obj = row.as_object().ok_or_else(|| Error::Invalid("baris bukan objek".into()))?;
             let mut keys: Vec<String> = obj.keys().cloned().collect();
             // Bila file attachment dipulihkan, paksa path menunjuk file baru.
             if !restored.is_empty() && table == "attachments" && keys.iter().any(|k| k == "path") {
                 if let Some(orig) = obj.get("path").and_then(|v| v.as_str()) {
-                    let orig_name = Path::new(orig).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let orig_name = orig.rsplit(['/', '\\']).next().unwrap_or("");
                     if let Some((_, new_path)) = restored.iter().find(|(b, _)| *b == orig_name) {
                         let new_path = new_path.clone();
                         keys.retain(|k| k != "path");
@@ -200,6 +215,35 @@ pub fn import_with_files(db: &Db, bytes: &[u8], attachments_dir: Option<&Path>) 
     }
     tx.commit()?;
     Ok(manifest)
+}
+
+fn order_maintenances(rows: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    let mut pending = rows;
+    let mut ordered = Vec::with_capacity(pending.len());
+    let mut seen_ids = std::collections::HashSet::new();
+    while !pending.is_empty() {
+        let mut progressed = false;
+        let mut next = Vec::with_capacity(pending.len());
+        for row in pending {
+            let parent_id = row.get("parent_id").and_then(|v| v.as_i64());
+            let ready = parent_id.map_or(true, |pid| seen_ids.contains(&pid));
+            if ready {
+                if let Some(id) = row.get("id").and_then(|v| v.as_i64()) {
+                    seen_ids.insert(id);
+                }
+                ordered.push(row);
+                progressed = true;
+            } else {
+                next.push(row);
+            }
+        }
+        if !progressed {
+            ordered.extend(next);
+            break;
+        }
+        pending = next;
+    }
+    ordered
 }
 
 fn json_to_sql(v: &serde_json::Value) -> rusqlite::types::Value {

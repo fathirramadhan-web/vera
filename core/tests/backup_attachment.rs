@@ -33,6 +33,20 @@ fn backup_menyertakan_file_attachment() {
     let restored_path = restored["path"].as_str().unwrap();
     assert_eq!(std::fs::read(restored_path).unwrap(), b"FAKE-JPEG-BYTES");
 
+    // Simulasi path gaya Windows ("C:\\...\\win_nota.jpg") dipulihkan lintas platform.
+    let mut win_bytes = Vec::new();
+    let win_db: Db = vera_core::open_in_memory().unwrap();
+    std::fs::write(src_dir.join("attachments/win_nota.jpg"), b"WIN-BYTES").unwrap();
+    let wid = entry::attachment_add(
+        &win_db, "expense", 2, "image/jpeg", r"C:\Users\tester\attachments\win_nota.jpg", 9,
+    ).unwrap();
+    win_bytes.extend(backup::export_with_files(&win_db, Some(&src_dir)).unwrap());
+    let db3: Db = vera_core::open_in_memory().unwrap();
+    backup::import_with_files(&db3, &win_bytes, Some(&dst_dir)).unwrap();
+    let rows3 = entry::attachment_list(&db3, "expense", 2).unwrap();
+    let win_restored = rows3.iter().find(|r| r["id"] == wid).unwrap();
+    assert_eq!(std::fs::read(win_restored["path"].as_str().unwrap()).unwrap(), b"WIN-BYTES");
+
     let _ = std::fs::remove_dir_all(&src_dir);
     let _ = std::fs::remove_dir_all(&dst_dir);
 }
