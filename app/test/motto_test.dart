@@ -1,5 +1,10 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vera/locale_store.dart';
 import 'package:vera/motto.dart';
+import 'package:vera/motto_page.dart';
+import 'package:vera/theme.dart';
 
 void main() {
   final rows = <Map<String, dynamic>>[
@@ -78,8 +83,54 @@ void main() {
 
   test('Motto filter kendaraan memisahkan data', () {
     final a = Motto.answer('odometer terakhir?', rows, vehicleId: 2);
-    expect(a.text, contains('9999'));
+    expect(a.text, contains('9999 km'));
+    expect(a.text, isNot(contains('9999.0')));
     final b = Motto.answer('odometer terakhir?', rows, vehicleId: 1);
-    expect(b.text, contains('120'));
+    expect(b.text, contains('120 km'));
+  });
+
+  test('Motto deteksi nama kendaraan pada pertanyaan saat semua kendaraan dipilih', () {
+    final vehicles = [
+      {'id': 1, 'brand': 'Honda', 'model': 'Vario 125', 'nickname': 'Vario 125'},
+      {'id': 2, 'brand': 'Toyota', 'model': 'Avanza', 'nickname': 'Avanza'},
+    ];
+    final varioFuel = Motto.answer('Total BBM Vario', rows, vehicles: vehicles);
+    expect(varioFuel.text, contains('100000'));
+    final avanzaFuel = Motto.answer('Total BBM Avanza', rows, vehicles: vehicles);
+    expect(avanzaFuel.text, contains('Belum ada catatan pengisian BBM'));
+  });
+
+  testWidgets('MottoPage tampilkan judul Tanya Motto penuh & chip kendaraan pada 360px', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final locale = LocaleController();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: VeraTheme.build(Brightness.light),
+        home: MottoPage(
+          history: rows,
+          vehicles: const [
+            {'id': 1, 'brand': 'Honda', 'model': 'Vario 125', 'nickname': 'Vario 125'},
+            {'id': 2, 'brand': 'Toyota', 'model': 'Avanza', 'nickname': 'Avanza'},
+          ],
+          locale: locale,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Send a message so clear-chat icon appears in AppBar actions too.
+    await tester.enterText(find.byType(TextField), 'Total BBM Vario');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+
+    final titleBox = tester.getSize(find.text('Tanya Motto'));
+    expect(titleBox.width, greaterThanOrEqualTo(90));
+    expect(find.text('Semua kendaraan'), findsOneWidget);
+    expect(find.text('Vario 125'), findsOneWidget);
+    expect(find.textContaining('100000'), findsOneWidget);
   });
 }

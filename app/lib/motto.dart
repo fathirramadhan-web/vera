@@ -14,17 +14,18 @@ class Motto {
   }) {
     final q = question.toLowerCase().trim();
     final isEn = locale == 'en' || _looksEnglish(q);
-    final data = vehicleId == null
+    final effectiveVehicleId = vehicleId ?? _detectVehicleId(q, vehicles);
+    final data = effectiveVehicleId == null
         ? rows
-        : rows.where((r) => r['vehicle_id'] == vehicleId).toList();
-    final vList = vehicleId == null
+        : rows.where((r) => r['vehicle_id'] == effectiveVehicleId).toList();
+    final vList = effectiveVehicleId == null
         ? vehicles
-        : vehicles.where((v) => v['id'] == vehicleId).toList();
-    final remList = vehicleId == null
+        : vehicles.where((v) => v['id'] == effectiveVehicleId).toList();
+    final remList = effectiveVehicleId == null
         ? reminders
         : reminders.where((r) {
             final inner = r['reminder'] as Map<String, dynamic>?;
-            return (inner?['vehicle_id'] ?? r['vehicle_id']) == vehicleId;
+            return (inner?['vehicle_id'] ?? r['vehicle_id']) == effectiveVehicleId;
           }).toList();
 
     if (q.isEmpty) {
@@ -375,10 +376,11 @@ class Motto {
         if (oa != ob) return oa > ob ? a : b;
         return a['kind'] == 'odometer' ? a : b;
       });
+      final odoText = _fmtOdo(last['odometer']);
       return Answer(
         isEn
-            ? 'Latest odometer recorded: ${last['odometer']} km on ${last['date']}.'
-            : 'Odometer terakhir tercatat ${last['odometer']} km pada ${last['date']}.',
+            ? 'Latest odometer recorded: $odoText km on ${last['date']}.'
+            : 'Odometer terakhir tercatat $odoText km pada ${last['date']}.',
         _cite([last]),
       );
     }
@@ -453,6 +455,49 @@ class Motto {
               'Coba tanya: "Berapa pengeluaran BBM?", "Berapa lama sekali pengisian BBM?", "Total biaya servis?", "Odometer terakhir?", atau "Catat isi bensin".',
       const [],
     );
+  }
+
+  static String _fmtOdo(dynamic value) {
+    final n = value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
+    return n == n.roundToDouble() ? n.toStringAsFixed(0) : n.toStringAsFixed(1);
+  }
+
+  static int? _detectVehicleId(String q, List<Map<String, dynamic>> vehicles) {
+    if (vehicles.isEmpty || q.contains('semua') || q.contains('all vehicle')) return null;
+
+    bool hasWord(String term) {
+      if (term.length < 3) return false;
+      final escaped = RegExp.escape(term);
+      return RegExp('(^|[^a-z0-9])$escaped([^a-z0-9]|\$)').hasMatch(q);
+    }
+
+    final exactMatches = <int>{};
+    for (final v in vehicles) {
+      final id = (v['id'] as num?)?.toInt();
+      if (id == null) continue;
+      for (final raw in [v['nickname'], v['model'], v['brand'], v['plate']]) {
+        final term = '${raw ?? ''}'.trim().toLowerCase();
+        if (hasWord(term)) {
+          exactMatches.add(id);
+          break;
+        }
+      }
+    }
+    if (exactMatches.length == 1) return exactMatches.first;
+
+    final tokenMatches = <int>{};
+    for (final v in vehicles) {
+      final id = (v['id'] as num?)?.toInt();
+      if (id == null) continue;
+      for (final raw in [v['nickname'], v['model']]) {
+        final tokens = '${raw ?? ''}'.trim().toLowerCase().split(RegExp(r'[\s\-_]+'));
+        if (tokens.any(hasWord)) {
+          tokenMatches.add(id);
+          break;
+        }
+      }
+    }
+    return tokenMatches.length == 1 ? tokenMatches.first : null;
   }
 
   static bool _looksEnglish(String q) =>

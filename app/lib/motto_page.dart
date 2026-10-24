@@ -38,14 +38,25 @@ class _MottoPageState extends State<MottoPage> {
   final _scroll = ScrollController();
   final _aiClient = MottoAiClient();
   final _messages = <({String text, List<String> sources, List<MottoAction> actions, bool isUser})>[];
-  List<String> _suggestions = const [
-    'Berapa pengeluaran BBM?',
-    'Berapa lama sekali pengisian?',
-    'Total biaya servis?',
-    'Odometer terakhir?',
-    'Ada pengingat apa?',
-    'Catat isi bensin',
-  ];
+  static List<String> _defaultSuggestions(String loc) => loc == 'en'
+      ? const [
+          'How much spent on fuel?',
+          'How often do I refuel?',
+          'Total service cost?',
+          'Latest odometer?',
+          'Any active reminders?',
+          'Log fuel',
+        ]
+      : const [
+          'Berapa pengeluaran BBM?',
+          'Berapa lama sekali pengisian?',
+          'Total biaya servis?',
+          'Odometer terakhir?',
+          'Ada pengingat apa?',
+          'Catat isi bensin',
+        ];
+
+  late List<String> _suggestions = _defaultSuggestions(widget.locale.locale);
   int? _vehicle;
   final Set<int> _expandedSources = {};
   String _apiKey = '';
@@ -357,28 +368,37 @@ class _MottoPageState extends State<MottoPage> {
               icon: const Icon(Icons.delete_sweep_outlined, size: 20),
               onPressed: _clearChat,
             ),
-          if (widget.vehicles.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<int?>(
-                  value: selectedVehicle,
-                  items: [
-                    DropdownMenuItem(value: null, child: Text(tr('Semua kendaraan', loc), style: const TextStyle(fontSize: 12))),
-                    for (final v in widget.vehicles)
-                      DropdownMenuItem(
-                        value: v['id'] as int,
-                        child: Text(vehicleDisplayName(v), style: const TextStyle(fontSize: 12)),
-                      ),
-                  ],
-                  onChanged: (v) => setState(() => _vehicle = v),
-                ),
-              ),
-            ),
         ],
       ),
       body: Column(
         children: [
+          if (widget.vehicles.isNotEmpty)
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(tr('Semua kendaraan', loc), style: const TextStyle(fontSize: 12)),
+                      selected: selectedVehicle == null,
+                      onSelected: (_) => setState(() => _vehicle = null),
+                    ),
+                  ),
+                  for (final v in widget.vehicles)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(vehicleDisplayName(v), style: const TextStyle(fontSize: 12)),
+                        selected: selectedVehicle == v['id'],
+                        onSelected: (_) => setState(() => _vehicle = v['id'] as int?),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           Expanded(
             child: ListView(
               controller: _scroll,
@@ -550,12 +570,25 @@ class _MottoPageState extends State<MottoPage> {
                         children: [
                           for (final act in m.actions)
                             FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                backgroundColor: Theme.of(context).brightness == Brightness.dark
+                                    ? VeraColors.primarySoftDark
+                                    : VeraColors.primarySoft,
+                                foregroundColor: Theme.of(context).brightness == Brightness.dark
+                                    ? VeraColors.accent
+                                    : VeraColors.primaryDark,
+                                iconColor: Theme.of(context).brightness == Brightness.dark
+                                    ? VeraColors.accent
+                                    : VeraColors.primaryDark,
+                              ),
                               onPressed: () {
                                 Navigator.of(context).pop();
                                 widget.onOpenAction!(act.kind);
                               },
                               icon: const Icon(Icons.add_circle_outline, size: 16),
-                              label: Text(act.label, style: const TextStyle(fontSize: 12)),
+                              label: Text(act.label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                             ),
                         ],
                       ),
