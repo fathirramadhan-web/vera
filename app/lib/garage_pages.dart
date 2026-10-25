@@ -13,6 +13,7 @@ class GaragePage extends StatefulWidget {
   final List<Map<String, dynamic>> vehicles;
   final List<Map<String, dynamic>> history;
   final AppPrefsController prefs;
+  final String locale;
   final Future<void> Function() onChanged;
   final Future<void> Function(String kind, int vehicleId) onQuickAction;
 
@@ -22,6 +23,7 @@ class GaragePage extends StatefulWidget {
     required this.vehicles,
     required this.history,
     required this.prefs,
+    this.locale = 'id',
     required this.onChanged,
     required this.onQuickAction,
   });
@@ -82,6 +84,7 @@ class _GaragePageState extends State<GaragePage> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = widget.locale;
     return ListenableBuilder(
       listenable: widget.prefs,
       builder: (context, _) {
@@ -91,10 +94,10 @@ class _GaragePageState extends State<GaragePage> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Garasi'),
+            title: Text(tr('Garasi', loc)),
             actions: [
               IconButton(
-                tooltip: 'Urutkan',
+                tooltip: tr('Urutkan', loc),
                 icon: const Icon(Icons.swap_vert),
                 onPressed: () => setState(() => _sortByOdo = !_sortByOdo),
               ),
@@ -104,7 +107,7 @@ class _GaragePageState extends State<GaragePage> {
             onPressed: () async {
               final created = await Navigator.of(context).push<Map<String, dynamic>>(
                 MaterialPageRoute(
-                  builder: (_) => AddVehicleWizard(api: widget.api, prefs: widget.prefs),
+                  builder: (_) => AddVehicleWizard(api: widget.api, prefs: widget.prefs, locale: loc),
                 ),
               );
               if (created != null) {
@@ -117,6 +120,7 @@ class _GaragePageState extends State<GaragePage> {
                       vehicle: created,
                       history: _history,
                       prefs: widget.prefs,
+                      locale: loc,
                       onChanged: _reloadLocal,
                       onQuickAction: widget.onQuickAction,
                     ),
@@ -128,7 +132,7 @@ class _GaragePageState extends State<GaragePage> {
             backgroundColor: VeraColors.slateDark,
             foregroundColor: Colors.white,
             icon: const Icon(Icons.add, color: VeraColors.accent),
-            label: const Text('Tambah kendaraan'),
+            label: Text(tr('Tambah kendaraan', loc)),
           ),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
@@ -136,9 +140,9 @@ class _GaragePageState extends State<GaragePage> {
               TextField(
                 controller: _searchCtrl,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Cari nama kendaraan',
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: tr('Cari nama kendaraan', loc),
                 ),
               ),
               const SizedBox(height: 16),
@@ -149,10 +153,10 @@ class _GaragePageState extends State<GaragePage> {
                     children: [
                       const VeraMascot(pose: MottoPose.car, size: 120),
                       const SizedBox(height: 12),
-                      const Text('Belum ada kendaraan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                      Text(tr('Belum ada kendaraan', loc), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
                       Text(
-                        'Tambahkan mobil atau motormu di sini.',
+                        tr('Tambahkan mobil atau motormu di sini.', loc),
                         style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                     ],
@@ -171,6 +175,7 @@ class _GaragePageState extends State<GaragePage> {
   }
 
   Widget _vehicleCard(BuildContext context, Map<String, dynamic> v, {required bool isPrimary}) {
+    final loc = widget.locale;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final id = (v['id'] as num).toInt();
     final odo = (v['current_odometer'] as num?)?.toDouble() ?? (v['initial_odometer'] as num?)?.toDouble() ?? 0;
@@ -188,6 +193,7 @@ class _GaragePageState extends State<GaragePage> {
               vehicle: v,
               history: _history,
               prefs: widget.prefs,
+              locale: loc,
               onChanged: _reloadLocal,
               onQuickAction: widget.onQuickAction,
             ),
@@ -209,12 +215,12 @@ class _GaragePageState extends State<GaragePage> {
                       color: isDark ? VeraColors.warningSoftDark : VeraColors.warningSoft,
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.star, size: 13, color: VeraColors.warning),
-                        SizedBox(width: 4),
-                        Text('Utama', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: VeraColors.warning)),
+                        const Icon(Icons.star, size: 13, color: VeraColors.warning),
+                        const SizedBox(width: 4),
+                        Text(tr('Utama', loc), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: VeraColors.warning)),
                       ],
                     ),
                   ),
@@ -249,7 +255,7 @@ class _GaragePageState extends State<GaragePage> {
                         ),
                       ),
                     Text(
-                      '$count catatan',
+                      loc == 'en' ? '$count records' : '$count catatan',
                       style: TextStyle(
                         fontSize: 12,
                         color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight,
@@ -301,6 +307,7 @@ class VehicleDetailPage extends StatefulWidget {
   final Map<String, dynamic> vehicle;
   final List<Map<String, dynamic>> history;
   final AppPrefsController prefs;
+  final String locale;
   final Future<void> Function() onChanged;
   final Future<void> Function(String kind, int vehicleId) onQuickAction;
 
@@ -310,6 +317,7 @@ class VehicleDetailPage extends StatefulWidget {
     required this.vehicle,
     required this.history,
     required this.prefs,
+    this.locale = 'id',
     required this.onChanged,
     required this.onQuickAction,
   });
@@ -354,6 +362,8 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     return ListenableBuilder(
       listenable: widget.prefs,
       builder: (context, _) {
@@ -374,12 +384,12 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
           appBar: AppBar(
             actions: [
               IconButton(
-                tooltip: 'Ubah panggilan',
+                tooltip: tr('Ubah panggilan', loc),
                 icon: const Icon(Icons.edit_outlined),
                 onPressed: () => _rename(context, id),
               ),
               IconButton(
-                tooltip: 'Hapus kendaraan',
+                tooltip: tr('Hapus kendaraan', loc),
                 icon: const Icon(Icons.delete_outline, color: VeraColors.danger),
                 onPressed: () => _delete(context, id),
               ),
@@ -439,7 +449,7 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
               const SizedBox(height: 6),
               Center(
                 child: Text(
-                  '${isCar ? 'Mobil' : 'Motor'}${_vehicle['year'] != null ? ' · ${_vehicle['year']}' : ''}',
+                  '${isCar ? tr('Mobil', loc) : tr('Motor', loc)}${_vehicle['year'] != null ? ' · ${_vehicle['year']}' : ''}',
                   style: TextStyle(color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
                 ),
               ),
@@ -452,7 +462,7 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Odometer saat ini',
+                          Text(tr('Odometer saat ini', loc),
                               style: TextStyle(
                                   fontSize: 12,
                                   color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight)),
@@ -470,12 +480,13 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Dokumen',
+                          Text(tr('Dokumen', loc),
                               style: TextStyle(
                                   fontSize: 12,
                                   color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight)),
                           const SizedBox(height: 6),
-                          Text('$docCount berkas', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                          Text(isEn ? '$docCount files' : '$docCount berkas',
+                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                         ],
                       ),
                     ),
@@ -487,22 +498,22 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    _actionChip(context, Icons.local_gas_station_outlined, 'Isi BBM', VeraColors.catFuel, () async {
+                    _actionChip(context, Icons.local_gas_station_outlined, tr('Isi BBM', loc), VeraColors.catFuel, () async {
                       await widget.onQuickAction('fuel', id);
                       await _reload();
                     }),
                     const SizedBox(width: 8),
-                    _actionChip(context, Icons.build_outlined, 'Servis', VeraColors.catService, () async {
+                    _actionChip(context, Icons.build_outlined, tr('Servis', loc), VeraColors.catService, () async {
                       await widget.onQuickAction('maintenance', id);
                       await _reload();
                     }),
                     const SizedBox(width: 8),
-                    _actionChip(context, Icons.payments_outlined, 'Biaya', VeraColors.catExpense, () async {
+                    _actionChip(context, Icons.payments_outlined, tr('Biaya', loc), VeraColors.catExpense, () async {
                       await widget.onQuickAction('expense', id);
                       await _reload();
                     }),
                     const SizedBox(width: 8),
-                    _actionChip(context, Icons.speed_outlined, 'Odometer', VeraColors.catOdometer, () async {
+                    _actionChip(context, Icons.speed_outlined, tr('Odometer', loc), VeraColors.catOdometer, () async {
                       await widget.onQuickAction('odometer', id);
                       await _reload();
                     }),
@@ -520,12 +531,15 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('QR Subsidi Tepat', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                            Text(isEn ? 'Subsidi Tepat QR' : 'QR Subsidi Tepat',
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                             const SizedBox(height: 4),
                             Text(
                               qrData == null
-                                  ? 'Belum ada. Pindai dari kartu Subsidi Tepat mobil ini.'
-                                  : 'Tersimpan: ${qrData.length > 24 ? '${qrData.substring(0, 24)}...' : qrData}',
+                                  ? (isEn
+                                      ? 'None yet. Scan from this car\'s Subsidi Tepat card.'
+                                      : 'Belum ada. Pindai dari kartu Subsidi Tepat mobil ini.')
+                                  : '${isEn ? 'Saved' : 'Tersimpan'}: ${qrData.length > 24 ? '${qrData.substring(0, 24)}...' : qrData}',
                               style: TextStyle(
                                   fontSize: 12,
                                   color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
@@ -537,24 +551,27 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
                                 FilledButton.icon(
                                   style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
                                   onPressed: () async {
+                                    final scanLocale = LocaleController()..locale = loc;
                                     final res = await Navigator.of(context).push<Map<String, dynamic>>(
-                                      MaterialPageRoute(builder: (_) => ScanPage(locale: LocaleController())),
+                                      MaterialPageRoute(builder: (_) => ScanPage(locale: scanLocale)),
                                     );
                                     final raw = res?['raw']?.toString() ?? res?.toString();
                                     if (raw != null && raw.isNotEmpty) {
                                       await widget.prefs.setQrSubsidi(id, raw);
-                                      if (context.mounted) showVeraSnack(context, 'QR Subsidi Tepat disimpan.');
+                                      if (context.mounted) {
+                                        showVeraSnack(context, isEn ? 'Subsidi Tepat QR saved.' : 'QR Subsidi Tepat disimpan.');
+                                      }
                                     }
                                   },
                                   icon: const Icon(Icons.qr_code_scanner, size: 17),
-                                  label: Text(qrData == null ? 'Pindai' : 'Perbarui'),
+                                  label: Text(qrData == null ? tr('Pindai', loc) : tr('Perbarui', loc)),
                                 ),
                                 if (qrData != null)
                                   OutlinedButton(
                                     onPressed: () => showDialog<void>(
                                       context: context,
                                       builder: (_) => AlertDialog(
-                                        title: const Text('QR Subsidi Tepat'),
+                                        title: Text(isEn ? 'Subsidi Tepat QR' : 'QR Subsidi Tepat'),
                                         content: SelectableText(qrData),
                                         actions: [
                                           TextButton(
@@ -562,16 +579,16 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
                                               widget.prefs.setQrSubsidi(id, null);
                                               Navigator.pop(context);
                                             },
-                                            child: const Text('Hapus QR'),
+                                            child: Text(tr('Hapus QR', loc)),
                                           ),
                                           FilledButton(
                                             onPressed: () => Navigator.pop(context),
-                                            child: const Text('Tutup'),
+                                            child: Text(tr('Tutup', loc)),
                                           ),
                                         ],
                                       ),
                                     ),
-                                    child: const Text('Lihat'),
+                                    child: Text(tr('Lihat', loc)),
                                   ),
                               ],
                             ),
@@ -587,8 +604,8 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.star_outline, color: VeraColors.warning),
-                  title: const Text('Jadikan kendaraan utama'),
-                  subtitle: const Text('Ditampilkan pertama saat membuka Beranda'),
+                  title: Text(tr('Jadikan kendaraan utama', loc)),
+                  subtitle: Text(tr('Ditampilkan pertama saat membuka Beranda', loc)),
                   trailing: Switch(
                     value: widget.prefs.primaryVehicleId == id,
                     activeColor: VeraColors.primary,
@@ -619,15 +636,16 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
   }
 
   Future<void> _rename(BuildContext context, int id) async {
+    final loc = widget.locale;
     final ctrl = TextEditingController(text: '${_vehicle['nickname'] ?? ''}');
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Ubah panggilan'),
-        content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'Panggilan kendaraan')),
+        title: Text(tr('Ubah panggilan', loc)),
+        content: TextField(controller: ctrl, autofocus: true, decoration: InputDecoration(labelText: tr('Panggilan kendaraan', loc))),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Simpan')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', loc))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Simpan', loc))),
         ],
       ),
     );
@@ -635,7 +653,7 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
       try {
         widget.api.data('vehicle.rename', {'id': id, 'nickname': ctrl.text.trim()});
         await _reload();
-        if (context.mounted) showVeraSnack(context, 'Nama kendaraan diperbarui');
+        if (context.mounted) showVeraSnack(context, tr('Nama kendaraan diperbarui', loc));
       } catch (e) {
         if (context.mounted) showVeraSnack(context, '$e');
       }
@@ -643,17 +661,19 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
   }
 
   Future<void> _delete(BuildContext context, int id) async {
+    final loc = widget.locale;
+    final name = vehicleTitleName(_vehicle);
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text('Hapus ${vehicleTitleName(_vehicle)}?'),
-        content: const Text(vehicleDeleteCascade),
+        title: Text(loc == 'en' ? 'Delete $name?' : 'Hapus $name?'),
+        content: Text(vehicleDeleteCascadeFor(loc)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', loc))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: VeraColors.danger),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
+            child: Text(tr('Hapus', loc)),
           ),
         ],
       ),
@@ -677,7 +697,8 @@ class _VehicleDetailPageState extends State<VehicleDetailPage> {
 class AddVehicleWizard extends StatefulWidget {
   final CoreApi api;
   final AppPrefsController prefs;
-  const AddVehicleWizard({super.key, required this.api, required this.prefs});
+  final String locale;
+  const AddVehicleWizard({super.key, required this.api, required this.prefs, this.locale = 'id'});
 
   @override
   State<AddVehicleWizard> createState() => _AddVehicleWizardState();
@@ -821,6 +842,8 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
@@ -834,7 +857,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
             }
           },
         ),
-        title: const Text('Tambah kendaraan'),
+        title: Text(tr('Tambah kendaraan', loc)),
       ),
       body: Column(
         children: [
@@ -862,7 +885,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Langkah $_step dari 3',
+                  isEn ? 'Step $_step of 3' : 'Langkah $_step dari 3',
                   style: TextStyle(fontSize: 12, color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
                 ),
               ],
@@ -882,13 +905,21 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                           fontSize: 14,
                           color: isDark ? VeraColors.textPrimaryDark : VeraColors.textPrimaryLight,
                         ),
-                        children: const [
-                          TextSpan(text: 'Kendaraan barumu '),
-                          TextSpan(text: 'mobil', style: TextStyle(fontWeight: FontWeight.w700)),
-                          TextSpan(text: ' atau '),
-                          TextSpan(text: 'motor', style: TextStyle(fontWeight: FontWeight.w700)),
-                          TextSpan(text: '?'),
-                        ],
+                        children: isEn
+                            ? const [
+                                TextSpan(text: 'Is your new vehicle a '),
+                                TextSpan(text: 'car', style: TextStyle(fontWeight: FontWeight.w700)),
+                                TextSpan(text: ' or '),
+                                TextSpan(text: 'motorcycle', style: TextStyle(fontWeight: FontWeight.w700)),
+                                TextSpan(text: '?'),
+                              ]
+                            : const [
+                                TextSpan(text: 'Kendaraan barumu '),
+                                TextSpan(text: 'mobil', style: TextStyle(fontWeight: FontWeight.w700)),
+                                TextSpan(text: ' atau '),
+                                TextSpan(text: 'motor', style: TextStyle(fontWeight: FontWeight.w700)),
+                                TextSpan(text: '?'),
+                              ],
                       ),
                     ),
                   ),
@@ -898,8 +929,8 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                       Expanded(
                         child: _typeCard(
                           selected: _type == 'car',
-                          title: 'Mobil',
-                          subtitle: 'Bisa simpan QR Subsidi',
+                          title: tr('Mobil', loc),
+                          subtitle: isEn ? 'Supports fuel QR storage' : 'Bisa simpan QR Subsidi',
                           graphic: const VeraMascot(pose: MottoPose.car, size: 112),
                           onTap: () => setState(() {
                             _type = 'car';
@@ -912,8 +943,8 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                       Expanded(
                         child: _typeCard(
                           selected: _type == 'motorcycle',
-                          title: 'Motor',
-                          subtitle: 'Skuter, bebek, sport',
+                          title: tr('Motor', loc),
+                          subtitle: isEn ? 'Scooter, commuter, sport' : 'Skuter, bebek, sport',
                           graphic: const VeraMascot(pose: MottoPose.motorcycle, size: 112),
                           onTap: () => setState(() {
                             _type = 'motorcycle';
@@ -927,10 +958,13 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                 ] else if (_step == 2) ...[
                   MascotSpeechBanner(
                     pose: _type == 'motorcycle' ? MottoPose.motorcycle : MottoPose.car,
-                    message: const Text('Mereknya apa, dan modelnya?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    message: Text(
+                      isEn ? 'What is the brand and model?' : 'Mereknya apa, dan modelnya?',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
                   ),
                   const SizedBox(height: 18),
-                  const Text('Merek *', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text(isEn ? 'Brand *' : 'Merek *', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   const SizedBox(height: 6),
                   VeraCard(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
@@ -939,7 +973,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                       children: [
                         Expanded(
                           child: Text(
-                            _brand ?? 'Pilih merek',
+                            _brand ?? (isEn ? 'Select brand' : 'Pilih merek'),
                             style: TextStyle(
                               fontWeight: _brand != null ? FontWeight.w600 : FontWeight.w400,
                               color: _brand != null ? null : Colors.grey,
@@ -960,7 +994,10 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                       children: [
                         Expanded(
                           child: Text(
-                            _model ?? (_brand == null ? 'Pilih merek dulu' : 'Pilih model'),
+                            _model ??
+                                (_brand == null
+                                    ? (isEn ? 'Select brand first' : 'Pilih merek dulu')
+                                    : (isEn ? 'Select model' : 'Pilih model')),
                             style: TextStyle(
                               fontWeight: _model != null ? FontWeight.w600 : FontWeight.w400,
                               color: _model != null ? null : Colors.grey,
@@ -972,7 +1009,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                     ),
                   ),
                 ] else ...[
-                  const Text('Plat nomor', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text(isEn ? 'License plate' : 'Plat nomor', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   const SizedBox(height: 6),
                   Row(
                     children: [
@@ -1014,7 +1051,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Tahun', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                            Text(isEn ? 'Year' : 'Tahun', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                             const SizedBox(height: 6),
                             TextField(
                               controller: _year,
@@ -1029,12 +1066,12 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('BBM', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                            Text(tr('BBM', loc), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                             const SizedBox(height: 6),
                             DropdownButtonFormField<String>(
                               value: _fuelName,
                               isExpanded: true,
-                              hint: const Text('Pilih BBM'),
+                              hint: Text(isEn ? 'Select fuel' : 'Pilih BBM'),
                               items: const [
                                 DropdownMenuItem(value: 'Pertalite', child: Text('Pertalite')),
                                 DropdownMenuItem(value: 'Pertamax', child: Text('Pertamax')),
@@ -1051,7 +1088,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  const Text('Odometer saat ini', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text(tr('Odometer saat ini', loc), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: _odo,
@@ -1060,11 +1097,11 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Opsional — dipakai sebagai pencatatan awal',
+                    isEn ? 'Optional — recorded as initial reading' : 'Opsional — dipakai sebagai pencatatan awal',
                     style: TextStyle(fontSize: 11, color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
                   ),
                   const SizedBox(height: 14),
-                  const Text('Tanggal Odometer', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text(isEn ? 'Odometer Date' : 'Tanggal Odometer', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   const SizedBox(height: 6),
                   VeraCard(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1079,7 +1116,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                     },
                     child: Row(
                       children: [
-                        Expanded(child: Text(formatDateShort(_odoDate.toIso8601String().substring(0, 10)))),
+                        Expanded(child: Text(formatDateShort(_odoDate.toIso8601String().substring(0, 10), locale: loc))),
                         const Icon(Icons.calendar_today_outlined, size: 18),
                       ],
                     ),
@@ -1092,27 +1129,27 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                           onTap: () => setState(() => _specOpen = !_specOpen),
                           child: Row(
                             children: [
-                              const Expanded(child: Text('Spesifikasi', style: TextStyle(fontWeight: FontWeight.w700))),
-                              _optionalBadge(context),
+                              Expanded(child: Text(isEn ? 'Specifications' : 'Spesifikasi', style: const TextStyle(fontWeight: FontWeight.w700))),
+                              _optionalBadge(context, isEn),
                               Icon(_specOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
                             ],
                           ),
                         ),
                         if (_specOpen) ...[
                           const SizedBox(height: 12),
-                          TextField(controller: _variant, decoration: const InputDecoration(labelText: 'Varian')),
+                          TextField(controller: _variant, decoration: InputDecoration(labelText: isEn ? 'Variant' : 'Varian')),
                           const SizedBox(height: 10),
                           Row(
                             children: [
-                              Expanded(child: TextField(controller: _color, decoration: const InputDecoration(labelText: 'Warna'))),
+                              Expanded(child: TextField(controller: _color, decoration: InputDecoration(labelText: isEn ? 'Color' : 'Warna'))),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: DropdownButtonFormField<String>(
                                   value: _transmission,
-                                  hint: const Text('Transmisi'),
-                                  items: const [
-                                    DropdownMenuItem(value: 'AT', child: Text('Otomatis (AT/CVT)')),
-                                    DropdownMenuItem(value: 'MT', child: Text('Manual (MT)')),
+                                  hint: Text(isEn ? 'Transmission' : 'Transmisi'),
+                                  items: [
+                                    DropdownMenuItem(value: 'AT', child: Text(isEn ? 'Automatic (AT/CVT)' : 'Otomatis (AT/CVT)')),
+                                    DropdownMenuItem(value: 'MT', child: Text(isEn ? 'Manual (MT)' : 'Manual (MT)')),
                                   ],
                                   onChanged: (v) => setState(() => _transmission = v),
                                 ),
@@ -1120,9 +1157,9 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                             ],
                           ),
                           const SizedBox(height: 10),
-                          TextField(controller: _vin, decoration: const InputDecoration(labelText: 'VIN / No. rangka')),
+                          TextField(controller: _vin, decoration: InputDecoration(labelText: isEn ? 'VIN / Chassis no.' : 'VIN / No. rangka')),
                           const SizedBox(height: 10),
-                          TextField(controller: _engineNo, decoration: const InputDecoration(labelText: 'No. mesin')),
+                          TextField(controller: _engineNo, decoration: InputDecoration(labelText: isEn ? 'Engine no.' : 'No. mesin')),
                         ],
                       ],
                     ),
@@ -1135,8 +1172,8 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                           onTap: () => setState(() => _buyOpen = !_buyOpen),
                           child: Row(
                             children: [
-                              const Expanded(child: Text('Pembelian', style: TextStyle(fontWeight: FontWeight.w700))),
-                              _optionalBadge(context),
+                              Expanded(child: Text(isEn ? 'Purchase' : 'Pembelian', style: const TextStyle(fontWeight: FontWeight.w700))),
+                              _optionalBadge(context, isEn),
                               Icon(_buyOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
                             ],
                           ),
@@ -1147,7 +1184,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                             controller: _buyPrice,
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
-                              labelText: 'Harga beli',
+                              labelText: isEn ? 'Purchase price' : 'Harga beli',
                               prefixText: widget.prefs.currency == 'USD' ? r'$ ' : 'Rp ',
                             ),
                           ),
@@ -1175,7 +1212,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                       flex: 1,
                       child: TextButton(
                         onPressed: () => setState(() => _step--),
-                        child: const Text('Kembali'),
+                        child: Text(tr('Kembali', loc)),
                       ),
                     ),
                   if (_step > 1) const SizedBox(width: 10),
@@ -1187,7 +1224,10 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                           setState(() => _step = 2);
                         } else if (_step == 2) {
                           if (_brand == null || _model == null) {
-                            showVeraSnack(context, 'Pilih merek dan model terlebih dahulu.');
+                            showVeraSnack(
+                              context,
+                              isEn ? 'Please select brand and model first.' : 'Pilih merek dan model terlebih dahulu.',
+                            );
                             return;
                           }
                           setState(() => _step = 3);
@@ -1196,7 +1236,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
                         }
                       },
                       icon: Icon(_step == 3 ? Icons.add : Icons.arrow_forward),
-                      label: Text(_step == 3 ? 'Tambah kendaraan' : 'Lanjut'),
+                      label: Text(_step == 3 ? tr('Tambah kendaraan', loc) : tr('Lanjut', loc)),
                     ),
                   ),
                 ],
@@ -1208,7 +1248,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
     );
   }
 
-  Widget _optionalBadge(BuildContext context) {
+  Widget _optionalBadge(BuildContext context, bool isEn) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.only(right: 6),
@@ -1217,7 +1257,7 @@ class _AddVehicleWizardState extends State<AddVehicleWizard> {
         color: isDark ? VeraColors.surfaceElevatedDark : const Color(0xFFF1F5F9),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: const Text('Opsional', style: TextStyle(fontSize: 11)),
+      child: Text(isEn ? 'Optional' : 'Opsional', style: const TextStyle(fontSize: 11)),
     );
   }
 

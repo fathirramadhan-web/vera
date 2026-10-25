@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'locale_store.dart';
 import 'privacy_notices.dart';
 import 'widgets/vera_widgets.dart';
 
@@ -6,6 +7,7 @@ import 'widgets/vera_widgets.dart';
 class VehicleManager extends StatefulWidget {
   final List<Map<String, dynamic>> vehicles;
   final int? currentId;
+  final String locale;
   final Future<void> Function(int id, String nickname) onRename;
   final Future<void> Function(int id) onRemove;
   final Future<(List<Map<String, dynamic>>, int?)> Function()? onReload;
@@ -13,6 +15,7 @@ class VehicleManager extends StatefulWidget {
     super.key,
     required this.vehicles,
     this.currentId,
+    this.locale = 'id',
     required this.onRename,
     required this.onRemove,
     this.onReload,
@@ -70,15 +73,16 @@ class _VehicleManagerState extends State<VehicleManager> {
   }
 
   Future<void> _rename(Map<String, dynamic> v) async {
+    final loc = widget.locale;
     final c = TextEditingController(text: '${v['nickname'] ?? ''}');
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Ganti panggilan'),
-        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Panggilan')),
+        title: Text(tr('Ganti panggilan', loc)),
+        content: TextField(controller: c, autofocus: true, decoration: InputDecoration(labelText: tr('Panggilan', loc))),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Simpan')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', loc))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Simpan', loc))),
         ],
       ),
     );
@@ -94,14 +98,16 @@ class _VehicleManagerState extends State<VehicleManager> {
   }
 
   Future<void> _remove(Map<String, dynamic> v) async {
+    final loc = widget.locale;
+    final title = vehicleTitleName(v);
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text('Hapus ${vehicleTitleName(v)}?'),
-        content: const Text(vehicleDeleteCascade),
+        title: Text(loc == 'en' ? 'Delete $title?' : 'Hapus $title?'),
+        content: Text(vehicleDeleteCascadeFor(loc)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hapus')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', loc))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Hapus', loc))),
         ],
       ),
     );
@@ -119,55 +125,58 @@ class _VehicleManagerState extends State<VehicleManager> {
     final full = vehicleFullName(v);
     final parts = <String>[
       if (full.isNotEmpty && full != title) full,
-      if ((v['id'] as num?)?.toInt() == _currentId) 'Sedang dipilih',
+      if ((v['id'] as num?)?.toInt() == _currentId) tr('Sedang dipilih', widget.locale),
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Kelola kendaraan')),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(_error!, style: const TextStyle(color: Colors.red)),
-              ),
-            if (_vehicles.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: Text('Belum ada kendaraan.')),
-              ),
-            for (final v in _vehicles)
-              Builder(builder: (context) {
-                final title = vehicleTitleName(v);
-                final sub = _subtitle(v, title);
-                return Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.directions_car_outlined),
-                    title: Text(title),
-                    subtitle: sub == null ? null : Text(sub),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined),
-                          tooltip: 'Ganti panggilan',
-                          onPressed: () => _rename(v),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          tooltip: 'Hapus',
-                          onPressed: () => _remove(v),
-                        ),
-                      ],
-                    ),
+  Widget build(BuildContext context) {
+    final loc = widget.locale;
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Kelola kendaraan', loc))),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(_error!, style: const TextStyle(color: Colors.red)),
+            ),
+          if (_vehicles.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: Text(tr('Belum ada kendaraan.', loc))),
+            ),
+          for (final v in _vehicles)
+            Builder(builder: (context) {
+              final title = vehicleTitleName(v);
+              final sub = _subtitle(v, title);
+              return Card(
+                child: ListTile(
+                  leading: const Icon(Icons.directions_car_outlined),
+                  title: Text(title),
+                  subtitle: sub == null ? null : Text(sub),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined),
+                        tooltip: tr('Ganti panggilan', loc),
+                        onPressed: () => _rename(v),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: tr('Hapus', loc),
+                        onPressed: () => _remove(v),
+                      ),
+                    ],
                   ),
-                );
-              }),
-          ],
-        ),
-      );
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
 }

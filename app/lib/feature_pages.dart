@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'attachment_sheet.dart';
 import 'core_api.dart';
+import 'locale_store.dart';
 import 'theme.dart';
 import 'widgets/vera_widgets.dart';
 
@@ -35,8 +36,14 @@ double computeOdometerDelta(List<Map<String, dynamic>> events) {
 }
 
 /// Menghitung jarak per bulan selama 6 bulan terakhir per kendaraan secara akurat.
-List<(String, double)> computeMonthlyOdometerDistance(List<Map<String, dynamic>> events, DateTime now) {
-  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+List<(String, double)> computeMonthlyOdometerDistance(
+  List<Map<String, dynamic>> events,
+  DateTime now, {
+  String locale = 'id',
+}) {
+  const namesId = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const namesEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final names = locale == 'en' ? namesEn : namesId;
   final months = <(String, String)>[];
   for (var offset = 5; offset >= 0; offset--) {
     final d = DateTime(now.year, now.month - offset, 1);
@@ -95,6 +102,7 @@ class OdometerPage extends StatefulWidget {
   final List<Map<String, dynamic>> vehicles;
   final List<Map<String, dynamic>> history;
   final AppPrefsController prefs;
+  final String locale;
   final int? initialVehicleId;
   final Future<void> Function() onChanged;
 
@@ -104,6 +112,7 @@ class OdometerPage extends StatefulWidget {
     required this.vehicles,
     required this.history,
     required this.prefs,
+    this.locale = 'id',
     this.initialVehicleId,
     required this.onChanged,
   });
@@ -142,8 +151,10 @@ class _OdometerPageState extends State<OdometerPage> {
   }
 
   Future<void> _add() async {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     if (_vehicles.isEmpty) {
-      showVeraSnack(context, 'Tambah kendaraan dulu.');
+      showVeraSnack(context, isEn ? 'Add a vehicle first.' : 'Tambah kendaraan dulu.');
       return;
     }
     final vId = _vehicleId ?? (_vehicles.first['id'] as int);
@@ -165,9 +176,9 @@ class _OdometerPageState extends State<OdometerPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Catat odometer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              Text(isEn ? 'Log odometer' : 'Catat odometer', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
-              Text('${vehicleFullName(v)} · Terakhir ${formatKm(last, unit: widget.prefs.distanceUnit)}',
+              Text('${vehicleFullName(v)} · ${isEn ? 'Latest' : 'Terakhir'} ${formatKm(last, unit: widget.prefs.distanceUnit)}',
                   style: const TextStyle(fontSize: 12, color: Colors.grey)),
               const SizedBox(height: 14),
               TextField(
@@ -175,7 +186,7 @@ class _OdometerPageState extends State<OdometerPage> {
                 autofocus: true,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                  labelText: 'Angka odometer terbaru',
+                  labelText: isEn ? 'Latest odometer reading' : 'Angka odometer terbaru',
                   suffixText: widget.prefs.distanceUnit,
                 ),
               ),
@@ -191,15 +202,18 @@ class _OdometerPageState extends State<OdometerPage> {
                   if (d != null) setS(() => date = d);
                 },
                 child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Tanggal',
-                    suffixIcon: Icon(Icons.calendar_today_outlined, size: 18),
+                  decoration: InputDecoration(
+                    labelText: isEn ? 'Date' : 'Tanggal',
+                    suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
                   ),
-                  child: Text(formatDateShort(date.toIso8601String().substring(0, 10))),
+                  child: Text(formatDateShort(date.toIso8601String().substring(0, 10), locale: loc)),
                 ),
               ),
               const SizedBox(height: 10),
-              TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Catatan (opsional)')),
+              TextField(
+                controller: noteCtrl,
+                decoration: InputDecoration(labelText: isEn ? 'Notes (optional)' : 'Catatan (opsional)'),
+              ),
               if (errMsg != null) ...[
                 const SizedBox(height: 8),
                 Text(errMsg!, style: const TextStyle(color: VeraColors.danger, fontSize: 12.5)),
@@ -211,12 +225,14 @@ class _OdometerPageState extends State<OdometerPage> {
                   onPressed: () {
                     final val = parseNumericInput(odoCtrl.text);
                     if (val == null || val < last) {
-                      setS(() => errMsg = 'Odometer tidak boleh mundur di bawah ${formatKm(last, unit: widget.prefs.distanceUnit)}.');
+                      setS(() => errMsg = isEn
+                          ? 'Odometer cannot go below ${formatKm(last, unit: widget.prefs.distanceUnit)}.'
+                          : 'Odometer tidak boleh mundur di bawah ${formatKm(last, unit: widget.prefs.distanceUnit)}.');
                       return;
                     }
                     Navigator.pop(ctx, true);
                   },
-                  child: const Text('Simpan odometer'),
+                  child: Text(isEn ? 'Save odometer' : 'Simpan odometer'),
                 ),
               ),
             ],
@@ -235,7 +251,7 @@ class _OdometerPageState extends State<OdometerPage> {
           'notes': noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
         });
         await _reloadLocal();
-        if (mounted) showVeraSnack(context, 'Odometer diperbarui.');
+        if (mounted) showVeraSnack(context, isEn ? 'Odometer updated.' : 'Odometer diperbarui.');
       } catch (e) {
         if (mounted) showVeraSnack(context, '$e');
       }
@@ -244,23 +260,25 @@ class _OdometerPageState extends State<OdometerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     final rows = _odoEvents;
     final latest = rows.isNotEmpty ? (rows.first['odometer'] as num).toDouble() : 0.0;
     final delta = computeOdometerDelta(rows);
     final now = DateTime.now();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final monthly = computeMonthlyOdometerDistance(rows, now);
+    final monthly = computeMonthlyOdometerDistance(rows, now, locale: loc);
     final activeMonths = monthly.where((e) => e.$2 > 0).length;
     final avgMonthly = activeMonths > 0 ? (monthly.fold<double>(0, (s, e) => s + e.$2) / activeMonths) : delta;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Odometer')),
+      appBar: AppBar(title: Text(tr('Odometer', loc))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _add,
         backgroundColor: VeraColors.slateDark,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.speed_outlined, color: VeraColors.accent),
-        label: const Text('Catat'),
+        label: Text(tr('Catat', loc)),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
@@ -275,14 +293,20 @@ class _OdometerPageState extends State<OdometerPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Odometer terakhir tercatat ${formatKm(latest, unit: widget.prefs.distanceUnit)}.',
+                  isEn
+                      ? 'Latest recorded odometer is ${formatKm(latest, unit: widget.prefs.distanceUnit)}.'
+                      : 'Odometer terakhir tercatat ${formatKm(latest, unit: widget.prefs.distanceUnit)}.',
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   delta > 0
-                      ? 'Selisihnya +${formatKm(delta, unit: widget.prefs.distanceUnit)} dari catatan awal.'
-                      : 'Catat odometer berkala untuk melacak jarak bulanan.',
+                      ? (isEn
+                          ? 'Difference is +${formatKm(delta, unit: widget.prefs.distanceUnit)} since initial record.'
+                          : 'Selisihnya +${formatKm(delta, unit: widget.prefs.distanceUnit)} dari catatan awal.')
+                      : (isEn
+                          ? 'Log odometer regularly to track monthly distance.'
+                          : 'Catat odometer berkala untuk melacak jarak bulanan.'),
                   style: const TextStyle(fontSize: 12, color: Colors.grey),
                 ),
               ],
@@ -293,6 +317,7 @@ class _OdometerPageState extends State<OdometerPage> {
             vehicles: _vehicles,
             selectedId: _vehicleId,
             totalCount: rows.length,
+            locale: loc,
             onChanged: (v) => setState(() => _vehicleId = v),
           ),
           const SizedBox(height: 12),
@@ -306,7 +331,7 @@ class _OdometerPageState extends State<OdometerPage> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Jarak per bulan', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                        Text(isEn ? 'Monthly distance' : 'Jarak per bulan', style: const TextStyle(fontSize: 12, color: Colors.grey)),
                         Text('± ${formatKm(avgMonthly, unit: widget.prefs.distanceUnit)}',
                             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                       ],
@@ -317,7 +342,7 @@ class _OdometerPageState extends State<OdometerPage> {
                         color: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Text('Rata-rata', style: TextStyle(color: VeraColors.primary, fontSize: 11, fontWeight: FontWeight.w600)),
+                      child: Text(isEn ? 'Average' : 'Rata-rata', style: const TextStyle(color: VeraColors.primary, fontSize: 11, fontWeight: FontWeight.w600)),
                     ),
                   ],
                 ),
@@ -353,7 +378,7 @@ class _OdometerPageState extends State<OdometerPage> {
                         Text(formatKm(rows[i]['odometer'], unit: widget.prefs.distanceUnit),
                             style: const TextStyle(fontWeight: FontWeight.w700)),
                         Text(
-                          '${formatDateShort('${rows[i]['date']}')} · ${rows[i]['kind'] == 'fuel' ? 'Otomatis dari BBM' : (rows[i]['kind'] == 'maintenance' ? 'Dari servis' : 'Catatan odometer')}',
+                          '${formatDateShort('${rows[i]['date']}', locale: loc)} · ${rows[i]['kind'] == 'fuel' ? (isEn ? 'Auto from fuel' : 'Otomatis dari BBM') : (rows[i]['kind'] == 'maintenance' ? (isEn ? 'From service' : 'Dari servis') : (isEn ? 'Odometer log' : 'Catatan odometer'))}',
                           style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                       ],
@@ -366,7 +391,7 @@ class _OdometerPageState extends State<OdometerPage> {
                         color: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Text('Terbaru', style: TextStyle(color: VeraColors.primary, fontSize: 11, fontWeight: FontWeight.w700)),
+                      child: Text(isEn ? 'Latest' : 'Terbaru', style: const TextStyle(color: VeraColors.primary, fontSize: 11, fontWeight: FontWeight.w700)),
                     ),
                 ],
               ),
@@ -385,6 +410,7 @@ class TaxPage extends StatefulWidget {
   final List<Map<String, dynamic>> vehicles;
   final List<Map<String, dynamic>> history;
   final AppPrefsController prefs;
+  final String locale;
   final int? initialVehicleId;
   final Future<void> Function() onChanged;
 
@@ -394,6 +420,7 @@ class TaxPage extends StatefulWidget {
     required this.vehicles,
     required this.history,
     required this.prefs,
+    this.locale = 'id',
     this.initialVehicleId,
     required this.onChanged,
   });
@@ -413,29 +440,35 @@ class _TaxPageState extends State<TaxPage> {
   }
 
   Future<void> _add() async {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     if (widget.vehicles.isEmpty) {
-      showVeraSnack(context, 'Tambah kendaraan dulu.');
+      showVeraSnack(context, isEn ? 'Add a vehicle first.' : 'Tambah kendaraan dulu.');
       return;
     }
     final targetVehicle = widget.vehicles.where((e) => e['id'] == _vehicleId).firstOrNull ?? widget.vehicles.first;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _ChatSimpleWizard(
-          title: 'Catat pembayaran pajak',
-          prompt: 'Bayar pajak apa untuk ${vehicleDisplayName(targetVehicle)}?',
-          choices: const [
-            ('Pajak Tahunan', Icons.receipt_long_outlined, VeraColors.catTax),
-            ('Pajak 5 Tahun', Icons.badge_outlined, VeraColors.primary),
+          title: tr('Catat pembayaran', loc),
+          prompt: isEn
+              ? 'Which tax payment for ${vehicleDisplayName(targetVehicle)}?'
+              : 'Bayar pajak apa untuk ${vehicleDisplayName(targetVehicle)}?',
+          choices: [
+            (isEn ? 'Annual Tax' : 'Pajak Tahunan', Icons.receipt_long_outlined, VeraColors.catTax),
+            (isEn ? '5-Year Tax' : 'Pajak 5 Tahun', Icons.badge_outlined, VeraColors.primary),
           ],
-          amountLabel: 'Nominal pajak',
-          dateLabel: 'Jatuh tempo berikutnya',
+          amountLabel: isEn ? 'Tax amount' : 'Nominal pajak',
+          dateLabel: isEn ? 'Next due date' : 'Jatuh tempo berikutnya',
           currency: widget.prefs.currency,
+          locale: loc,
           onSave: (choice, amount, date, notes) async {
             final vId = (targetVehicle['id'] as num).toInt();
             final dStr = date.toIso8601String().substring(0, 10);
+            final isFiveYear = choice == 'Pajak 5 Tahun' || choice == '5-Year Tax';
             final id = widget.api.data('tax.add', {
               'vehicle_id': vId,
-              'tax_type': choice == 'Pajak 5 Tahun' ? '5_tahunan' : 'tahunan',
+              'tax_type': isFiveYear ? '5_tahunan' : 'tahunan',
               'due_date': dStr,
               'amount': amount,
               'notes': notes.isEmpty ? null : notes,
@@ -460,24 +493,28 @@ class _TaxPageState extends State<TaxPage> {
     );
     if (saved == true) {
       await _reloadLocal();
-      if (mounted) showVeraSnack(context, 'Pembayaran pajak tersimpan.');
+      if (mounted) showVeraSnack(context, isEn ? 'Tax payment saved.' : 'Pembayaran pajak tersimpan.');
     }
   }
 
   Future<void> _remove(Map<String, dynamic> r) async {
     widget.api.data('entry.remove', {'kind': 'tax', 'id': r['id']});
     await _reloadLocal();
-    if (mounted) showVeraSnack(context, 'Pembayaran pajak dihapus.');
+    if (mounted) {
+      showVeraSnack(context, widget.locale == 'en' ? 'Tax payment deleted.' : 'Pembayaran pajak dihapus.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     final rows = _history
         .where((h) => h['kind'] == 'tax' && (_vehicleId == null || h['vehicle_id'] == _vehicleId))
         .toList();
     final hasAny = _history.any((h) => h['kind'] == 'tax');
     return Scaffold(
-      appBar: AppBar(title: const Text('Pajak kendaraan')),
+      appBar: AppBar(title: Text(tr('Pajak kendaraan', loc))),
       floatingActionButton: !hasAny
           ? null
           : FloatingActionButton.extended(
@@ -485,7 +522,7 @@ class _TaxPageState extends State<TaxPage> {
               backgroundColor: VeraColors.slateDark,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add, color: VeraColors.accent),
-              label: const Text('Catat pembayaran'),
+              label: Text(tr('Catat pembayaran', loc)),
             ),
       body: !hasAny
           ? Center(
@@ -494,11 +531,19 @@ class _TaxPageState extends State<TaxPage> {
                 children: [
                   const VeraMascot(pose: MottoPose.wave, size: 132),
                   const SizedBox(height: 14),
-                  const Text('Belum ada pembayaran pajak', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  Text(isEn ? 'No tax payments yet' : 'Belum ada pembayaran pajak',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  const Text('Catat pembayaran pajak untuk melacak jatuh temponya.', style: TextStyle(color: Colors.grey)),
+                  Text(
+                    isEn ? 'Log tax payments to track due dates.' : 'Catat pembayaran pajak untuk melacak jatuh temponya.',
+                    style: const TextStyle(color: Colors.grey),
+                  ),
                   const SizedBox(height: 18),
-                  FilledButton.icon(onPressed: _add, icon: const Icon(Icons.receipt_long_outlined), label: const Text('Catat pembayaran')),
+                  FilledButton.icon(
+                    onPressed: _add,
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: Text(tr('Catat pembayaran', loc)),
+                  ),
                 ],
               ),
             )
@@ -509,13 +554,19 @@ class _TaxPageState extends State<TaxPage> {
                   vehicles: widget.vehicles,
                   selectedId: _vehicleId,
                   totalCount: rows.length,
+                  locale: loc,
                   onChanged: (v) => setState(() => _vehicleId = v),
                 ),
                 const SizedBox(height: 12),
                 if (rows.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
-                    child: Center(child: Text('Belum ada pembayaran pajak untuk kendaraan ini.', style: TextStyle(color: Colors.grey))),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: Text(
+                        isEn ? 'No tax payments for this vehicle yet.' : 'Belum ada pembayaran pajak untuk kendaraan ini.',
+                        style: const TextStyle(color: Colors.grey),
+                      ),
+                    ),
                   )
                 else
                   for (final r in rows) ...[
@@ -533,8 +584,16 @@ class _TaxPageState extends State<TaxPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(r['title'] == '5_tahunan' ? 'Pajak 5 Tahunan' : 'Pajak Tahunan', style: const TextStyle(fontWeight: FontWeight.w700)),
-                                Text('Jatuh tempo ${formatDateShort('${r['date']}')}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                Text(
+                                  r['title'] == '5_tahunan'
+                                      ? (isEn ? '5-Year Tax' : 'Pajak 5 Tahunan')
+                                      : (isEn ? 'Annual Tax' : 'Pajak Tahunan'),
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                Text(
+                                  '${isEn ? 'Due' : 'Jatuh tempo'} ${formatDateShort('${r['date']}', locale: loc)}',
+                                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                                ),
                               ],
                             ),
                           ),
@@ -560,6 +619,7 @@ class ExpensePage extends StatefulWidget {
   final List<Map<String, dynamic>> vehicles;
   final List<Map<String, dynamic>> history;
   final AppPrefsController prefs;
+  final String locale;
   final int? initialVehicleId;
   final Future<void> Function() onChanged;
 
@@ -569,6 +629,7 @@ class ExpensePage extends StatefulWidget {
     required this.vehicles,
     required this.history,
     required this.prefs,
+    this.locale = 'id',
     this.initialVehicleId,
     required this.onChanged,
   });
@@ -588,35 +649,46 @@ class _ExpensePageState extends State<ExpensePage> {
   }
 
   Future<void> _add() async {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     if (widget.vehicles.isEmpty) {
-      showVeraSnack(context, 'Tambah kendaraan dulu.');
+      showVeraSnack(context, isEn ? 'Add a vehicle first.' : 'Tambah kendaraan dulu.');
       return;
     }
     const catMap = {
       'Parkir': 'parking',
+      'Parking': 'parking',
       'Tol': 'toll',
+      'Toll': 'toll',
       'Cuci': 'car_wash',
+      'Car wash': 'car_wash',
       'Aksesoris': 'accessories',
+      'Accessories': 'accessories',
       'Asuransi': 'insurance',
+      'Insurance': 'insurance',
       'Lainnya': 'other',
+      'Others': 'other',
     };
     final targetVehicle = widget.vehicles.where((e) => e['id'] == _vehicleId).firstOrNull ?? widget.vehicles.first;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _ChatSimpleWizard(
-          title: 'Catat pengeluaran',
-          prompt: 'Untuk apa pengeluaran ${vehicleDisplayName(targetVehicle)} ini?',
-          choices: const [
-            ('Parkir', Icons.local_parking_outlined, VeraColors.info),
-            ('Tol', Icons.toll_outlined, VeraColors.primary),
-            ('Cuci', Icons.local_car_wash_outlined, VeraColors.catFuel),
-            ('Aksesoris', Icons.auto_awesome_outlined, VeraColors.warning),
-            ('Asuransi', Icons.verified_user_outlined, VeraColors.catService),
-            ('Lainnya', Icons.more_horiz, Colors.grey),
+          title: tr('Catat pengeluaran', loc),
+          prompt: isEn
+              ? 'What is this expense for ${vehicleDisplayName(targetVehicle)}?'
+              : 'Untuk apa pengeluaran ${vehicleDisplayName(targetVehicle)} ini?',
+          choices: [
+            (isEn ? 'Parking' : 'Parkir', Icons.local_parking_outlined, VeraColors.info),
+            (isEn ? 'Toll' : 'Tol', Icons.toll_outlined, VeraColors.primary),
+            (isEn ? 'Car wash' : 'Cuci', Icons.local_car_wash_outlined, VeraColors.catFuel),
+            (isEn ? 'Accessories' : 'Aksesoris', Icons.auto_awesome_outlined, VeraColors.warning),
+            (isEn ? 'Insurance' : 'Asuransi', Icons.verified_user_outlined, VeraColors.catService),
+            (isEn ? 'Others' : 'Lainnya', Icons.more_horiz, Colors.grey),
           ],
-          amountLabel: 'Nominal pengeluaran',
-          dateLabel: 'Tanggal',
+          amountLabel: isEn ? 'Expense amount' : 'Nominal pengeluaran',
+          dateLabel: isEn ? 'Date' : 'Tanggal',
           currency: widget.prefs.currency,
+          locale: loc,
           onSave: (choice, amount, date, notes) async {
             final vId = (targetVehicle['id'] as num).toInt();
             final id = widget.api.data('expense.add', {
@@ -640,24 +712,28 @@ class _ExpensePageState extends State<ExpensePage> {
     );
     if (saved == true) {
       await _reloadLocal();
-      if (mounted) showVeraSnack(context, 'Pengeluaran tersimpan.');
+      if (mounted) showVeraSnack(context, isEn ? 'Expense saved.' : 'Pengeluaran tersimpan.');
     }
   }
 
   Future<void> _remove(Map<String, dynamic> r) async {
     widget.api.data('entry.remove', {'kind': 'expense', 'id': r['id']});
     await _reloadLocal();
-    if (mounted) showVeraSnack(context, 'Pengeluaran dihapus.');
+    if (mounted) {
+      showVeraSnack(context, widget.locale == 'en' ? 'Expense deleted.' : 'Pengeluaran dihapus.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     final rows = _history
         .where((h) => h['kind'] == 'expense' && (_vehicleId == null || h['vehicle_id'] == _vehicleId))
         .toList();
     final hasAny = _history.any((h) => h['kind'] == 'expense');
     return Scaffold(
-      appBar: AppBar(title: const Text('Pengeluaran')),
+      appBar: AppBar(title: Text(tr('Pengeluaran', loc))),
       floatingActionButton: !hasAny
           ? null
           : FloatingActionButton.extended(
@@ -665,7 +741,7 @@ class _ExpensePageState extends State<ExpensePage> {
               backgroundColor: VeraColors.slateDark,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add, color: VeraColors.accent),
-              label: const Text('Catat pengeluaran'),
+              label: Text(tr('Catat pengeluaran', loc)),
             ),
       body: !hasAny
           ? Center(
@@ -674,11 +750,15 @@ class _ExpensePageState extends State<ExpensePage> {
                 children: [
                   const VeraMascot(pose: MottoPose.wave, size: 132),
                   const SizedBox(height: 14),
-                  const Text('Belum ada pengeluaran', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  Text(isEn ? 'No expenses yet' : 'Belum ada pengeluaran',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  const Text('Catat pengeluaran seperti parkir, tol, dan lainnya.', style: TextStyle(color: Colors.grey)),
+                  Text(
+                    isEn ? 'Log expenses such as parking, tolls, and others.' : 'Catat pengeluaran seperti parkir, tol, dan lainnya.',
+                    style: const TextStyle(color: Colors.grey),
+                  ),
                   const SizedBox(height: 18),
-                  FilledButton.icon(onPressed: _add, icon: const Icon(Icons.add), label: const Text('Catat pengeluaran')),
+                  FilledButton.icon(onPressed: _add, icon: const Icon(Icons.add), label: Text(tr('Catat pengeluaran', loc))),
                 ],
               ),
             )
@@ -689,13 +769,19 @@ class _ExpensePageState extends State<ExpensePage> {
                   vehicles: widget.vehicles,
                   selectedId: _vehicleId,
                   totalCount: rows.length,
+                  locale: loc,
                   onChanged: (v) => setState(() => _vehicleId = v),
                 ),
                 const SizedBox(height: 12),
                 if (rows.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
-                    child: Center(child: Text('Belum ada pengeluaran untuk kendaraan ini.', style: TextStyle(color: Colors.grey))),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: Text(
+                        isEn ? 'No expenses for this vehicle yet.' : 'Belum ada pengeluaran untuk kendaraan ini.',
+                        style: const TextStyle(color: Colors.grey),
+                      ),
+                    ),
                   )
                 else
                   for (final r in rows) ...[
@@ -713,8 +799,8 @@ class _ExpensePageState extends State<ExpensePage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(r['title']?.toString() ?? 'Pengeluaran', style: const TextStyle(fontWeight: FontWeight.w700)),
-                                Text(formatDateShort('${r['date']}'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                Text(r['title']?.toString() ?? tr('Pengeluaran', loc), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                Text(formatDateShort('${r['date']}', locale: loc), style: const TextStyle(fontSize: 12, color: Colors.grey)),
                               ],
                             ),
                           ),
@@ -740,6 +826,7 @@ class DocumentPage extends StatefulWidget {
   final List<Map<String, dynamic>> vehicles;
   final List<Map<String, dynamic>> history;
   final AppPrefsController prefs;
+  final String locale;
   final int? initialVehicleId;
   final Future<void> Function() onChanged;
 
@@ -749,6 +836,7 @@ class DocumentPage extends StatefulWidget {
     required this.vehicles,
     required this.history,
     required this.prefs,
+    this.locale = 'id',
     this.initialVehicleId,
     required this.onChanged,
   });
@@ -768,37 +856,47 @@ class _DocumentPageState extends State<DocumentPage> {
   }
 
   Future<void> _add() async {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     if (widget.vehicles.isEmpty) {
-      showVeraSnack(context, 'Tambah kendaraan dulu.');
+      showVeraSnack(context, isEn ? 'Add a vehicle first.' : 'Tambah kendaraan dulu.');
       return;
     }
     const typeMap = {
       'STNK': 'stnk',
       'BPKB': 'bpkb',
       'Asuransi': 'insurance',
+      'Insurance': 'insurance',
       'Nota servis': 'service_invoice',
+      'Service Invoice': 'service_invoice',
       'Garansi': 'warranty',
+      'Warranty': 'warranty',
       'Dokumen pembelian': 'purchase_document',
+      'Purchase Document': 'purchase_document',
       'Lainnya': 'other',
+      'Others': 'other',
     };
     final targetVehicle = widget.vehicles.where((e) => e['id'] == _vehicleId).firstOrNull ?? widget.vehicles.first;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _ChatSimpleWizard(
-          title: 'Tambah dokumen',
-          prompt: 'Dokumen apa untuk ${vehicleDisplayName(targetVehicle)}?',
-          choices: const [
+          title: tr('Tambah dokumen', loc),
+          prompt: isEn
+              ? 'Which document for ${vehicleDisplayName(targetVehicle)}?'
+              : 'Dokumen apa untuk ${vehicleDisplayName(targetVehicle)}?',
+          choices: [
             ('STNK', Icons.credit_card_outlined, VeraColors.info),
             ('BPKB', Icons.menu_book_outlined, VeraColors.slateDark),
-            ('Asuransi', Icons.verified_user_outlined, VeraColors.primary),
-            ('Nota servis', Icons.receipt_outlined, VeraColors.warning),
-            ('Garansi', Icons.workspace_premium_outlined, VeraColors.catFuel),
-            ('Dokumen pembelian', Icons.description_outlined, VeraColors.catDocument),
-            ('Lainnya', Icons.folder_outlined, Colors.grey),
+            (isEn ? 'Insurance' : 'Asuransi', Icons.verified_user_outlined, VeraColors.primary),
+            (isEn ? 'Service Invoice' : 'Nota servis', Icons.receipt_outlined, VeraColors.warning),
+            (isEn ? 'Warranty' : 'Garansi', Icons.workspace_premium_outlined, VeraColors.catFuel),
+            (isEn ? 'Purchase Document' : 'Dokumen pembelian', Icons.description_outlined, VeraColors.catDocument),
+            (isEn ? 'Others' : 'Lainnya', Icons.folder_outlined, Colors.grey),
           ],
           amountLabel: null,
-          dateLabel: 'Masa berlaku',
+          dateLabel: isEn ? 'Valid until' : 'Masa berlaku',
           currency: widget.prefs.currency,
+          locale: loc,
           onSave: (choice, _, date, notes) async {
             final vId = (targetVehicle['id'] as num).toInt();
             final dStr = date.toIso8601String().substring(0, 10);
@@ -823,24 +921,28 @@ class _DocumentPageState extends State<DocumentPage> {
     );
     if (saved == true) {
       await _reloadLocal();
-      if (mounted) showVeraSnack(context, 'Dokumen tersimpan.');
+      if (mounted) showVeraSnack(context, isEn ? 'Document saved.' : 'Dokumen tersimpan.');
     }
   }
 
   Future<void> _remove(Map<String, dynamic> r) async {
     widget.api.data('entry.remove', {'kind': 'document', 'id': r['id']});
     await _reloadLocal();
-    if (mounted) showVeraSnack(context, 'Dokumen dihapus.');
+    if (mounted) {
+      showVeraSnack(context, widget.locale == 'en' ? 'Document deleted.' : 'Dokumen dihapus.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     final rows = _history
         .where((h) => h['kind'] == 'document' && (_vehicleId == null || h['vehicle_id'] == _vehicleId))
         .toList();
     final hasAny = _history.any((h) => h['kind'] == 'document');
     return Scaffold(
-      appBar: AppBar(title: const Text('Dokumen')),
+      appBar: AppBar(title: Text(tr('Dokumen', loc))),
       floatingActionButton: !hasAny
           ? null
           : FloatingActionButton.extended(
@@ -848,7 +950,7 @@ class _DocumentPageState extends State<DocumentPage> {
               backgroundColor: VeraColors.slateDark,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add, color: VeraColors.accent),
-              label: const Text('Tambah dokumen'),
+              label: Text(tr('Tambah dokumen', loc)),
             ),
       body: !hasAny
           ? Center(
@@ -859,12 +961,18 @@ class _DocumentPageState extends State<DocumentPage> {
                   children: [
                     const VeraMascot(pose: MottoPose.wave, size: 132),
                     const SizedBox(height: 14),
-                    const Text('Belum ada dokumen', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                    Text(isEn ? 'No documents yet' : 'Belum ada dokumen',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
-                    const Text('Simpan foto STNK, BPKB, polis, dan nota servis di sini.',
-                        textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
+                    Text(
+                      isEn
+                          ? 'Keep photos of registration, title, insurance, and service invoices here.'
+                          : 'Simpan foto STNK, BPKB, polis, dan nota servis di sini.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.grey),
+                    ),
                     const SizedBox(height: 18),
-                    FilledButton.icon(onPressed: _add, icon: const Icon(Icons.add), label: const Text('Tambah dokumen')),
+                    FilledButton.icon(onPressed: _add, icon: const Icon(Icons.add), label: Text(tr('Tambah dokumen', loc))),
                   ],
                 ),
               ),
@@ -876,13 +984,19 @@ class _DocumentPageState extends State<DocumentPage> {
                   vehicles: widget.vehicles,
                   selectedId: _vehicleId,
                   totalCount: rows.length,
+                  locale: loc,
                   onChanged: (v) => setState(() => _vehicleId = v),
                 ),
                 const SizedBox(height: 12),
                 if (rows.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
-                    child: Center(child: Text('Belum ada dokumen untuk kendaraan ini.', style: TextStyle(color: Colors.grey))),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: Text(
+                        isEn ? 'No documents for this vehicle yet.' : 'Belum ada dokumen untuk kendaraan ini.',
+                        style: const TextStyle(color: Colors.grey),
+                      ),
+                    ),
                   )
                 else
                   for (final r in rows) ...[
@@ -905,8 +1019,8 @@ class _DocumentPageState extends State<DocumentPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(r['title']?.toString() ?? 'Dokumen', style: const TextStyle(fontWeight: FontWeight.w700)),
-                                Text(formatDateShort('${r['date']}'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                Text(r['title']?.toString() ?? tr('Dokumen', loc), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                Text(formatDateShort('${r['date']}', locale: loc), style: const TextStyle(fontSize: 12, color: Colors.grey)),
                               ],
                             ),
                           ),
@@ -934,6 +1048,7 @@ class _ChatSimpleWizard extends StatefulWidget {
   final String? amountLabel;
   final String dateLabel;
   final String currency;
+  final String locale;
   final Future<void> Function(String choice, double amount, DateTime date, String notes) onSave;
 
   const _ChatSimpleWizard({
@@ -943,6 +1058,7 @@ class _ChatSimpleWizard extends StatefulWidget {
     required this.amountLabel,
     required this.dateLabel,
     this.currency = 'IDR',
+    this.locale = 'id',
     required this.onSave,
   });
 
@@ -1025,7 +1141,10 @@ class _ChatSimpleWizardState extends State<_ChatSimpleWizard> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(_choice!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                            const Text('Ketuk untuk ubah', style: TextStyle(color: Colors.white60, fontSize: 10)),
+                            Text(
+                              widget.locale == 'en' ? 'Tap to change' : 'Ketuk untuk ubah',
+                              style: const TextStyle(color: Colors.white60, fontSize: 10),
+                            ),
                           ],
                         ),
                       ),
@@ -1062,13 +1181,17 @@ class _ChatSimpleWizardState extends State<_ChatSimpleWizard> {
                               labelText: widget.dateLabel,
                               suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
                             ),
-                            child: Text(formatDateShort(_date.toIso8601String().substring(0, 10))),
+                            child: Text(formatDateShort(_date.toIso8601String().substring(0, 10), locale: widget.locale)),
                           ),
                         ),
                         const SizedBox(height: 12),
                         TextField(
                           controller: _notesCtrl,
-                          decoration: const InputDecoration(labelText: 'Keterangan / catatan (opsional)'),
+                          decoration: InputDecoration(
+                            labelText: widget.locale == 'en'
+                                ? 'Description / notes (optional)'
+                                : 'Keterangan / catatan (opsional)',
+                          ),
                         ),
                       ],
                     ),
@@ -1090,7 +1213,10 @@ class _ChatSimpleWizardState extends State<_ChatSimpleWizard> {
                         : () async {
                             final parsed = parseNumericInput(_amountCtrl.text);
                             if (widget.amountLabel != null && (parsed == null || parsed <= 0)) {
-                              showVeraSnack(context, 'Masukkan nominal yang valid.');
+                              showVeraSnack(
+                                context,
+                                widget.locale == 'en' ? 'Enter a valid amount.' : 'Masukkan nominal yang valid.',
+                              );
                               return;
                             }
                             setState(() => _saving = true);
@@ -1104,7 +1230,11 @@ class _ChatSimpleWizardState extends State<_ChatSimpleWizard> {
                             }
                           },
                     icon: const Icon(Icons.check),
-                    label: Text(_saving ? 'Menyimpan...' : 'Simpan'),
+                    label: Text(
+                      _saving
+                          ? (widget.locale == 'en' ? 'Saving...' : 'Menyimpan...')
+                          : tr('Simpan', widget.locale),
+                    ),
                   ),
                 ),
               ),
@@ -1121,6 +1251,7 @@ class ReminderListPage extends StatefulWidget {
   final List<Map<String, dynamic>> reminders;
   final List<Map<String, dynamic>> vehicles;
   final AppPrefsController prefs;
+  final String locale;
   final Future<void> Function() onChanged;
 
   const ReminderListPage({
@@ -1129,6 +1260,7 @@ class ReminderListPage extends StatefulWidget {
     required this.reminders,
     required this.vehicles,
     required this.prefs,
+    this.locale = 'id',
     required this.onChanged,
   });
 
@@ -1148,8 +1280,10 @@ class _ReminderListPageState extends State<ReminderListPage> {
   }
 
   Future<void> _addCustom() async {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     if (widget.vehicles.isEmpty) {
-      showVeraSnack(context, 'Tambah kendaraan dulu.');
+      showVeraSnack(context, isEn ? 'Add a vehicle first.' : 'Tambah kendaraan dulu.');
       return;
     }
     final titleCtrl = TextEditingController();
@@ -1159,27 +1293,27 @@ class _ReminderListPageState extends State<ReminderListPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          title: const Text('Tambah pengingat'),
+          title: Text(tr('Tambah pengingat', loc)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Judul pengingat')),
+              TextField(controller: titleCtrl, decoration: InputDecoration(labelText: tr('Judul pengingat', loc))),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 value: type,
-                decoration: const InputDecoration(labelText: 'Jenis'),
-                items: const [
-                  DropdownMenuItem(value: 'maintenance', child: Text('Perawatan')),
-                  DropdownMenuItem(value: 'tax', child: Text('Pajak')),
-                  DropdownMenuItem(value: 'document', child: Text('Dokumen')),
+                decoration: InputDecoration(labelText: tr('Jenis', loc)),
+                items: [
+                  DropdownMenuItem(value: 'maintenance', child: Text(tr('Perawatan', loc))),
+                  DropdownMenuItem(value: 'tax', child: Text(tr('Pajak', loc))),
+                  DropdownMenuItem(value: 'document', child: Text(tr('Dokumen', loc))),
                 ],
                 onChanged: (v) => setS(() => type = v ?? 'maintenance'),
               ),
               const SizedBox(height: 10),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Jatuh tempo'),
-                subtitle: Text(formatDateShort(dueDate.toIso8601String().substring(0, 10))),
+                title: Text(tr('Jatuh tempo', loc)),
+                subtitle: Text(formatDateShort(dueDate.toIso8601String().substring(0, 10), locale: loc)),
                 trailing: const Icon(Icons.calendar_today_outlined),
                 onTap: () async {
                   final d = await showDatePicker(
@@ -1194,8 +1328,8 @@ class _ReminderListPageState extends State<ReminderListPage> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Simpan')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Batal', loc))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Simpan', loc))),
           ],
         ),
       ),
@@ -1215,6 +1349,8 @@ class _ReminderListPageState extends State<ReminderListPage> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     final all = _reminders
         .where((r) => _vehicleId == null || r['reminder']['vehicle_id'] == _vehicleId)
         .toList();
@@ -1224,15 +1360,17 @@ class _ReminderListPageState extends State<ReminderListPage> {
 
     final urgent = pending.where((r) => ((r['days_left'] as num?)?.toInt() ?? 999) <= widget.prefs.leadDays).length;
     final bannerText = urgent > 0
-        ? 'Ada $urgent pengingat yang perlu segera ditindaklanjuti.'
-        : 'Semua pengingat aman untuk saat ini. Belum ada yang perlu ditindaklanjuti.';
+        ? (isEn
+            ? '$urgent reminder(s) need attention soon.'
+            : 'Ada $urgent pengingat yang perlu segera ditindaklanjuti.')
+        : tr('Semua pengingat aman untuk saat ini. Belum ada yang perlu ditindaklanjuti.', loc);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pengingat'),
+        title: Text(tr('Pengingat', loc)),
         actions: [
           IconButton(
-            tooltip: 'Tambah pengingat',
+            tooltip: tr('Tambah pengingat', loc),
             icon: const Icon(Icons.notifications_none_outlined),
             onPressed: _addCustom,
           ),
@@ -1243,7 +1381,7 @@ class _ReminderListPageState extends State<ReminderListPage> {
         backgroundColor: VeraColors.slateDark,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add, color: VeraColors.accent),
-        label: const Text('Pengingat'),
+        label: Text(tr('Pengingat', loc)),
       ),
       body: all.isEmpty
           ? Center(
@@ -1254,10 +1392,13 @@ class _ReminderListPageState extends State<ReminderListPage> {
                   children: [
                     const VeraMascot(pose: MottoPose.wave, size: 132),
                     const SizedBox(height: 14),
-                    const Text('Belum ada pengingat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                    Text(tr('Belum ada pengingat', loc), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
-                    const Text('Pengingat perawatan & pajak akan muncul di sini secara otomatis.',
-                        textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
+                    Text(
+                      tr('Pengingat perawatan & pajak akan muncul di sini secara otomatis.', loc),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.grey),
+                    ),
                   ],
                 ),
               ),
@@ -1274,14 +1415,15 @@ class _ReminderListPageState extends State<ReminderListPage> {
                   vehicles: widget.vehicles,
                   selectedId: _vehicleId,
                   totalCount: all.length,
+                  locale: loc,
                   onChanged: (v) => setState(() => _vehicleId = v),
                 ),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
                   segments: [
-                    ButtonSegment(value: 'all', label: Text('Semua ${all.length}')),
-                    ButtonSegment(value: 'pending', label: Text('Perlu ${pending.length}')),
-                    ButtonSegment(value: 'done', label: Text('Selesai ${done.length}')),
+                    ButtonSegment(value: 'all', label: Text('${tr('Semua', loc)} ${all.length}')),
+                    ButtonSegment(value: 'pending', label: Text('${tr('Perlu', loc)} ${pending.length}')),
+                    ButtonSegment(value: 'done', label: Text('${tr('Selesai', loc)} ${done.length}')),
                   ],
                   selected: {_tab},
                   onSelectionChanged: (s) => setState(() => _tab = s.first),
@@ -1297,12 +1439,20 @@ class _ReminderListPageState extends State<ReminderListPage> {
   }
 
   Widget _tile(BuildContext context, Map<String, dynamic> row) {
+    final loc = widget.locale;
+    final isEn = loc == 'en';
     final r = row['reminder'] as Map<String, dynamic>;
     final isDone = r['completed_at'] != null;
     final days = (row['days_left'] as num?)?.toInt();
     final v = widget.vehicles.where((e) => e['id'] == r['vehicle_id']).firstOrNull;
-    final dueText = r['due_date'] == null ? '' : formatDateShort('${r['due_date']}'.substring(0, 10));
-    final typeLabel = const {'maintenance': 'Perawatan', 'tax': 'Pajak', 'document': 'Dokumen'}[r['kind'] ?? r['type']] ?? 'Pengingat';
+    final dueText = r['due_date'] == null ? '' : formatDateShort('${r['due_date']}'.substring(0, 10), locale: loc);
+    final rawType = '${r['kind'] ?? r['type']}';
+    final typeLabel = switch (rawType) {
+      'maintenance' => tr('Perawatan', loc),
+      'tax' => tr('Pajak', loc),
+      'document' => tr('Dokumen', loc),
+      _ => tr('Pengingat', loc),
+    };
     final isUrgent = !isDone && days != null && days <= widget.prefs.leadDays;
 
     return VeraCard(
@@ -1342,7 +1492,7 @@ class _ReminderListPageState extends State<ReminderListPage> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  isDone ? 'Selesai' : (days == null ? 'Aktif' : '$days hari'),
+                  isDone ? tr('Selesai', loc) : (days == null ? tr('Aktif', loc) : '$days ${isEn ? 'days' : 'hari'}'),
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -1351,7 +1501,7 @@ class _ReminderListPageState extends State<ReminderListPage> {
                 ),
               ),
               IconButton(
-                tooltip: isDone ? 'Buka lagi' : 'Tandai selesai',
+                tooltip: isDone ? tr('Buka lagi', loc) : tr('Tandai selesai', loc),
                 icon: Icon(isDone ? Icons.replay : Icons.check_circle_outline, color: VeraColors.primary),
                 onPressed: () async {
                   widget.api.data(isDone ? 'reminder.reopen' : 'reminder.complete', {'id': r['id']});

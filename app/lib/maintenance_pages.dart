@@ -152,17 +152,22 @@ class _MaintenanceListPageState extends State<MaintenanceListPage> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = widget.locale.locale;
     final rows = _rows;
     final hasAnyMaintenance = _history.any((h) => h['kind'] == 'maintenance');
     final schedules = _serviceReminders;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final heroText = schedules.isNotEmpty
-        ? 'Jadwal servis ${schedules.first['reminder']['title']} sudah tercatat. Masih ada waktu untuk menyiapkannya.'
-        : 'Catat perawatanmu agar jadwal servis berikutnya terpantau otomatis.';
+        ? (loc == 'en'
+            ? 'Service schedule ${schedules.first['reminder']['title']} is logged. Plenty of time to prepare.'
+            : 'Jadwal servis ${schedules.first['reminder']['title']} sudah tercatat. Masih ada waktu untuk menyiapkannya.')
+        : (loc == 'en'
+            ? 'Log your maintenance so upcoming service schedules stay tracked automatically.'
+            : 'Catat perawatanmu agar jadwal servis berikutnya terpantau otomatis.');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Perawatan')),
+      appBar: AppBar(title: Text(tr('Perawatan', loc))),
       floatingActionButton: !hasAnyMaintenance
           ? null
           : FloatingActionButton.extended(
@@ -170,7 +175,7 @@ class _MaintenanceListPageState extends State<MaintenanceListPage> {
               backgroundColor: VeraColors.slateDark,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add, color: VeraColors.accent),
-              label: const Text('Catat perawatan'),
+              label: Text(loc == 'en' ? 'Log maintenance' : 'Catat perawatan'),
             ),
       body: !hasAnyMaintenance
           ? ListView(
@@ -180,12 +185,15 @@ class _MaintenanceListPageState extends State<MaintenanceListPage> {
                 const SizedBox(height: 80),
                 const Center(child: VeraMascot(pose: MottoPose.service, size: 140)),
                 const SizedBox(height: 16),
-                const Center(
-                  child: Text('Belum ada perawatan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                Center(
+                  child: Text(loc == 'en' ? 'No maintenance yet' : 'Belum ada perawatan',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Catat perawatan pertama untuk melacak servis kendaraan.',
+                  loc == 'en'
+                      ? 'Log your first maintenance record to track vehicle service.'
+                      : 'Catat perawatan pertama untuk melacak servis kendaraan.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight),
                 ),
@@ -194,7 +202,7 @@ class _MaintenanceListPageState extends State<MaintenanceListPage> {
                   child: FilledButton.icon(
                     onPressed: () => _openForm(),
                     icon: const Icon(Icons.add),
-                    label: const Text('Catat servis pertama'),
+                    label: Text(loc == 'en' ? 'Log first service' : 'Catat servis pertama'),
                   ),
                 ),
               ],
@@ -211,17 +219,20 @@ class _MaintenanceListPageState extends State<MaintenanceListPage> {
                   vehicles: widget.vehicles,
                   selectedId: _vehicleId,
                   totalCount: rows.length,
+                  locale: loc,
                   onChanged: (v) => setState(() => _vehicleId = v),
                 ),
                 const SizedBox(height: 10),
                 _topShortcuts(context),
                 if (rows.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Center(
                       child: Text(
-                        'Belum ada perawatan untuk kendaraan ini.',
-                        style: TextStyle(color: Colors.grey),
+                        loc == 'en'
+                            ? 'No maintenance records for this vehicle yet.'
+                            : 'Belum ada perawatan untuk kendaraan ini.',
+                        style: const TextStyle(color: Colors.grey),
                       ),
                     ),
                   ),

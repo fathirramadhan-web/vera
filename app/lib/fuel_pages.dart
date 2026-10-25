@@ -365,16 +365,19 @@ class _FuelHistoryPageState extends State<FuelHistoryPage> {
                   vehicles: widget.vehicles,
                   selectedId: _vehicleId,
                   totalCount: rows.length,
+                  locale: loc,
                   onChanged: (v) => setState(() => _vehicleId = v),
                 ),
                 const SizedBox(height: 12),
                 if (rows.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 28),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
                     child: Center(
                       child: Text(
-                        'Belum ada pengisian BBM untuk kendaraan ini.',
-                        style: TextStyle(color: Colors.grey),
+                        loc == 'en'
+                            ? 'No fuel records for this vehicle yet.'
+                            : 'Belum ada pengisian BBM untuk kendaraan ini.',
+                        style: const TextStyle(color: Colors.grey),
                       ),
                     ),
                   )

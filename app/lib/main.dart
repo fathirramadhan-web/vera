@@ -255,6 +255,7 @@ class _HomeScreenState extends State<HomeScreen> {
             vehicles: _vehicles,
             history: _history,
             prefs: widget.prefs,
+            locale: widget.locale.locale,
             onChanged: _refresh,
             onQuickAction: (k, id) => _openModule(k, overrideVehicleId: id),
           ),
@@ -265,7 +266,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (kind == 'add_vehicle') {
       final created = await Navigator.of(context).push<Map<String, dynamic>>(
-        MaterialPageRoute(builder: (_) => AddVehicleWizard(api: _api!, prefs: widget.prefs)),
+        MaterialPageRoute(
+          builder: (_) => AddVehicleWizard(api: _api!, prefs: widget.prefs, locale: widget.locale.locale),
+        ),
       );
       if (created != null) {
         await _refresh();
@@ -277,6 +280,7 @@ class _HomeScreenState extends State<HomeScreen> {
               vehicle: created,
               history: _history,
               prefs: widget.prefs,
+              locale: widget.locale.locale,
               onChanged: _refresh,
               onQuickAction: (k, id) => _openModule(k, overrideVehicleId: id),
             ),
@@ -328,6 +332,7 @@ class _HomeScreenState extends State<HomeScreen> {
             vehicles: _vehicles,
             history: _history,
             prefs: widget.prefs,
+            locale: widget.locale.locale,
             initialVehicleId: vId,
             onChanged: _refresh,
           ),
@@ -344,6 +349,7 @@ class _HomeScreenState extends State<HomeScreen> {
             vehicles: _vehicles,
             history: _history,
             prefs: widget.prefs,
+            locale: widget.locale.locale,
             initialVehicleId: vId,
             onChanged: _refresh,
           ),
@@ -360,6 +366,7 @@ class _HomeScreenState extends State<HomeScreen> {
             vehicles: _vehicles,
             history: _history,
             prefs: widget.prefs,
+            locale: widget.locale.locale,
             initialVehicleId: vId,
             onChanged: _refresh,
           ),
@@ -376,6 +383,7 @@ class _HomeScreenState extends State<HomeScreen> {
             vehicles: _vehicles,
             history: _history,
             prefs: widget.prefs,
+            locale: widget.locale.locale,
             initialVehicleId: vId,
             onChanged: _refresh,
           ),
@@ -392,6 +400,7 @@ class _HomeScreenState extends State<HomeScreen> {
             reminders: _reminders,
             vehicles: _vehicles,
             prefs: widget.prefs,
+            locale: widget.locale.locale,
             onChanged: _refresh,
           ),
         ),
@@ -521,6 +530,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 builder: (_) => VehicleManager(
                                   vehicles: _vehicles,
                                   currentId: _vehicleId,
+                                  locale: widget.locale.locale,
                                   onReload: () async {
                                     await _refresh();
                                     return (_vehicles, _vehicleId);

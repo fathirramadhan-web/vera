@@ -252,7 +252,7 @@ class SettingsPage extends StatelessWidget {
               ListTile(
                 leading: _iconBox(Icons.cloud_upload_outlined),
                 title: Text(tr('Backup & Pulihkan', loc), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                subtitle: Text(formatBackupStatus(lastBackup), style: const TextStyle(fontSize: 12)),
+                subtitle: Text(formatBackupStatus(lastBackup, locale: loc), style: const TextStyle(fontSize: 12)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -449,6 +449,7 @@ class SettingsPage extends StatelessWidget {
   }
 
   Future<void> _exportCsv(BuildContext context) async {
+    final loc = locale.locale;
     try {
       final dir = await getDataDir();
       final rows = history
@@ -463,73 +464,99 @@ class SettingsPage extends StatelessWidget {
           .toList();
       final path = '$dir/vera-riwayat-${DateTime.now().toIso8601String().substring(0, 10)}.csv';
       await File(path).writeAsString(toCsv(rows));
-      if (context.mounted) showVeraSnack(context, 'CSV tersimpan di $path');
+      if (context.mounted) showVeraSnack(context, loc == 'en' ? 'CSV saved to $path' : 'CSV tersimpan di $path');
     } catch (e) {
       if (context.mounted) showVeraSnack(context, '$e');
     }
   }
 
   Future<void> _wipe(BuildContext context) async {
+    final loc = locale.locale;
+    final isEn = loc == 'en';
     final c = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Hapus semua data?'),
+        title: Text(tr('Hapus semua data?', loc)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Seluruh kendaraan, catatan, pengingat, dan lampiran akan dihapus permanen. Ketik HAPUS untuk melanjutkan.'),
+            Text(
+              isEn
+                  ? 'All vehicles, records, reminders, and attachments will be permanently deleted. Type DELETE to continue.'
+                  : 'Seluruh kendaraan, catatan, pengingat, dan lampiran akan dihapus permanen. Ketik HAPUS untuk melanjutkan.',
+            ),
             const SizedBox(height: 12),
-            TextField(controller: c, decoration: const InputDecoration(labelText: 'Ketik HAPUS')),
+            TextField(controller: c, decoration: InputDecoration(labelText: isEn ? 'Type DELETE' : 'Ketik HAPUS')),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Batal', loc))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: VeraColors.danger),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus semua'),
+            child: Text(tr('Hapus semua', loc)),
           ),
         ],
       ),
     );
-    if (ok == true && c.text.trim().toUpperCase() == 'HAPUS' && api != null) {
+    final typed = c.text.trim().toUpperCase();
+    if (ok == true && (typed == 'HAPUS' || (isEn && typed == 'DELETE')) && api != null) {
       api!.data('data.wipe');
       await onRefresh();
-      if (context.mounted) showVeraSnack(context, 'Semua data dihapus.');
+      if (context.mounted) showVeraSnack(context, isEn ? 'All data deleted.' : 'Semua data dihapus.');
     }
   }
 
-  void _about(BuildContext context) => showDialog<void>(
-        context: context,
-        builder: (_) => AlertDialog(
-          title: const Text('Tentang VERA'),
-          content: const Text(
-            'VERA 1.0.0 — Vehicle Expense Reminder Assistant.\n\n'
-            'Aplikasi pencatat BBM, odometer, servis, pajak, dokumen, dan pengingat. '
-            'Seluruh data disimpan lokal di perangkat (offline-first).\n\n'
-            'Lisensi: MIT. Dibangun dengan Flutter + Rust (SQLite via rusqlite).',
-          ),
-          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup'))],
+  void _about(BuildContext context) {
+    final loc = locale.locale;
+    final isEn = loc == 'en';
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(tr('Tentang VERA', loc)),
+        content: Text(
+          isEn
+              ? 'VERA 1.0.0 — Vehicle Expense Reminder Assistant.\n\n'
+                  'Track fuel, odometer, maintenance, taxes, documents, and reminders. '
+                  'All records are stored locally on your device (offline-first).\n\n'
+                  'License: MIT. Built with Flutter + Rust (SQLite via rusqlite).'
+              : 'VERA 1.0.0 — Vehicle Expense Reminder Assistant.\n\n'
+                  'Aplikasi pencatat BBM, odometer, servis, pajak, dokumen, dan pengingat. '
+                  'Seluruh data disimpan lokal di perangkat (offline-first).\n\n'
+                  'Lisensi: MIT. Dibangun dengan Flutter + Rust (SQLite via rusqlite).',
         ),
-      );
+        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Tutup', loc)))],
+      ),
+    );
+  }
 
-  void _help(BuildContext context) => showDialog<void>(
-        context: context,
-        builder: (_) => AlertDialog(
-          title: const Text('Bantuan & privasi'),
-          content: const SingleChildScrollView(
-            child: Text(
-              '1. Tambah kendaraan di Beranda → Garasi.\n'
-              '2. Catat BBM, servis, biaya, pajak, dan dokumen lewat tombol +.\n'
-              '3. Pindai QR SPBU atau foto struk untuk mengisi form otomatis.\n'
-              '4. Cadangkan data secara berkala ke file ZIP.\n\n'
-              'Privasi: Semua catatan disimpan lokal di perangkatmu. VERA tidak mengirim database ke server.',
-            ),
+  void _help(BuildContext context) {
+    final loc = locale.locale;
+    final isEn = loc == 'en';
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(tr('Bantuan & privasi', loc)),
+        content: SingleChildScrollView(
+          child: Text(
+            isEn
+                ? '1. Add a vehicle via Home → Garage.\n'
+                    '2. Log fuel, maintenance, expenses, taxes, and documents using the + button.\n'
+                    '3. Scan a fuel QR or receipt photo to auto-fill entries.\n'
+                    '4. Back up your data regularly to a ZIP file.\n\n'
+                    'Privacy: All records stay locally on your device. VERA never uploads your database to any server.'
+                : '1. Tambah kendaraan di Beranda → Garasi.\n'
+                    '2. Catat BBM, servis, biaya, pajak, dan dokumen lewat tombol +.\n'
+                    '3. Pindai QR SPBU atau foto struk untuk mengisi form otomatis.\n'
+                    '4. Cadangkan data secara berkala ke file ZIP.\n\n'
+                    'Privasi: Semua catatan disimpan lokal di perangkatmu. VERA tidak mengirim database ke server.',
           ),
-          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup'))],
         ),
-      );
+        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Tutup', loc)))],
+      ),
+    );
+  }
 
   void _supportDeveloper(BuildContext context) {
     final loc = locale.locale;
@@ -634,8 +661,13 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                     decoration: BoxDecoration(color: VeraColors.primarySoft, borderRadius: BorderRadius.circular(12)),
                     child: const Icon(Icons.cloud_upload_outlined, color: VeraColors.primary),
                   ),
-                  title: const Text('Buat backup', style: TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('Simpan salinan data ke file (${formatBackupStatus(_lastBackup)})', style: const TextStyle(fontSize: 12)),
+                  title: Text(tr('Buat backup', loc), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    loc == 'en'
+                        ? 'Save a copy of your data to file (${formatBackupStatus(_lastBackup, locale: loc)})'
+                        : 'Simpan salinan data ke file (${formatBackupStatus(_lastBackup, locale: loc)})',
+                    style: const TextStyle(fontSize: 12),
+                  ),
                   onTap: () => _backup(context),
                 ),
                 const Divider(),
@@ -646,8 +678,11 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                     decoration: BoxDecoration(color: VeraColors.primarySoft, borderRadius: BorderRadius.circular(12)),
                     child: const Icon(Icons.restore_rounded, color: VeraColors.primary),
                   ),
-                  title: const Text('Pulihkan backup', style: TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Ganti seluruh data dari file backup', style: TextStyle(fontSize: 12)),
+                  title: Text(tr('Pulihkan backup', loc), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    loc == 'en' ? 'Replace all data from backup file' : 'Ganti seluruh data dari file backup',
+                    style: const TextStyle(fontSize: 12),
+                  ),
                   onTap: () => _restore(context),
                 ),
               ],
@@ -660,15 +695,17 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
               color: VeraColors.warningSoft,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Row(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.warning_amber_rounded, color: VeraColors.warning),
-                SizedBox(width: 10),
+                const Icon(Icons.warning_amber_rounded, color: VeraColors.warning),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Restore akan menggantikan seluruh data lokal di aplikasi ini, pastikan data backup milikmu yang paling terbaru. $backupUnencryptedWarning',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF78350F)),
+                    loc == 'en'
+                        ? 'Restoring will replace all local data in this app. Make sure your backup is up to date. ${backupUnencryptedWarningFor(loc)}'
+                        : 'Restore akan menggantikan seluruh data lokal di aplikasi ini, pastikan data backup milikmu yang paling terbaru. ${backupUnencryptedWarningFor(loc)}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF78350F)),
                   ),
                 ),
               ],
@@ -688,7 +725,9 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       await File(path).writeAsBytes(base64Decode(b64));
       await widget.onRestored();
       if (mounted) setState(() => _lastBackup = DateTime.now());
-      if (context.mounted) showVeraSnack(context, 'Cadangan tersimpan: $path');
+      if (context.mounted) {
+        showVeraSnack(context, widget.locale == 'en' ? 'Backup saved: $path' : 'Cadangan tersimpan: $path');
+      }
     } catch (e) {
       if (context.mounted) showVeraSnack(context, '$e');
     }

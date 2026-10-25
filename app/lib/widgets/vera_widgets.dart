@@ -238,6 +238,7 @@ class VehicleSelectorStrip extends StatelessWidget {
   final int? selectedId;
   final int totalCount;
   final ValueChanged<int?> onChanged;
+  final String locale;
 
   const VehicleSelectorStrip({
     super.key,
@@ -245,15 +246,19 @@ class VehicleSelectorStrip extends StatelessWidget {
     required this.selectedId,
     required this.totalCount,
     required this.onChanged,
+    this.locale = 'id',
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isEn = locale == 'en';
     final selected = selectedId == null
         ? null
         : vehicles.where((v) => v['id'] == selectedId).firstOrNull;
-    final label = selected == null ? 'Semua kendaraan' : vehicleDisplayName(selected);
+    final label = selected == null
+        ? (isEn ? 'All vehicles' : 'Semua kendaraan')
+        : vehicleDisplayName(selected);
     return VeraCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       onTap: () => _openPicker(context),
@@ -272,7 +277,7 @@ class VehicleSelectorStrip extends StatelessWidget {
                 children: [
                   TextSpan(text: label, style: const TextStyle(fontWeight: FontWeight.w700)),
                   TextSpan(
-                    text: ' · $totalCount catatan',
+                    text: ' · $totalCount ${isEn ? 'records' : 'catatan'}',
                     style: TextStyle(
                       color: isDark ? VeraColors.textSecondaryDark : VeraColors.textSecondaryLight,
                     ),
@@ -287,19 +292,19 @@ class VehicleSelectorStrip extends StatelessWidget {
               color: isDark ? VeraColors.primarySoftDark : VeraColors.primarySoft,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Ganti',
-                  style: TextStyle(
+                  isEn ? 'Switch' : 'Ganti',
+                  style: const TextStyle(
                     color: VeraColors.primary,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
                 ),
-                SizedBox(width: 2),
-                Icon(Icons.keyboard_arrow_down, size: 16, color: VeraColors.primary),
+                const SizedBox(width: 2),
+                const Icon(Icons.keyboard_arrow_down, size: 16, color: VeraColors.primary),
               ],
             ),
           ),
@@ -309,6 +314,7 @@ class VehicleSelectorStrip extends StatelessWidget {
   }
 
   Future<void> _openPicker(BuildContext context) async {
+    final isEn = locale == 'en';
     final res = await showModalBottomSheet<int?>(
       context: context,
       showDragHandle: true,
@@ -317,16 +323,19 @@ class VehicleSelectorStrip extends StatelessWidget {
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
           children: [
-            const Padding(
-              padding: EdgeInsets.only(bottom: 12),
-              child: Text('Pilih kendaraan', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                isEn ? 'Select vehicle' : 'Pilih kendaraan',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
             ),
             ListTile(
               leading: Icon(
                 selectedId == null ? Icons.check_circle : Icons.radio_button_unchecked,
                 color: selectedId == null ? VeraColors.primary : null,
               ),
-              title: const Text('Semua kendaraan'),
+              title: Text(isEn ? 'All vehicles' : 'Semua kendaraan'),
               onTap: () => Navigator.pop(context, -1),
             ),
             for (final v in vehicles)
