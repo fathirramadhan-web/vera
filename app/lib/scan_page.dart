@@ -121,6 +121,7 @@ class _ScanPageState extends State<ScanPage> with SingleTickerProviderStateMixin
   final _recognizer = TextRecognizer();
   String? _raw;
   Map<String, dynamic>? _prefill;
+  String? _scannerError;
   bool _busy = false;
 
   @override
@@ -183,12 +184,55 @@ class _ScanPageState extends State<ScanPage> with SingleTickerProviderStateMixin
             Column(
               children: [
                 Expanded(
-                  child: MobileScanner(
-                    controller: _scanner,
-                    onDetect: (capture) {
-                      final raw = capture.barcodes.firstOrNull?.rawValue;
-                      if (raw != null && _raw == null) _use(raw, ReceiptParser.qrPayload(raw));
-                    },
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      MobileScanner(
+                        controller: _scanner,
+                        onDetect: (capture) {
+                          if (_scannerError != null && mounted) setState(() => _scannerError = null);
+                          final raw = capture.barcodes.firstOrNull?.rawValue;
+                          if (raw != null && _raw == null) _use(raw, ReceiptParser.qrPayload(raw));
+                        },
+                        onDetectError: (err, _) {
+                          if (!mounted) return;
+                          final msg = '$err';
+                          if (_scannerError != msg) setState(() => _scannerError = msg);
+                        },
+                        errorBuilder: (_, error, __) => Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              widget.locale.locale == 'en'
+                                  ? 'QR scanner unavailable: ${error.errorDetails?.message ?? error.errorCode.name}'
+                                  : 'Pemindai QR belum siap: ${error.errorDetails?.message ?? error.errorCode.name}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.grey),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_scannerError != null)
+                        Positioned(
+                          left: 16,
+                          right: 16,
+                          bottom: 12,
+                          child: Material(
+                            color: Colors.black87,
+                            borderRadius: BorderRadius.circular(12),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              child: Text(
+                                widget.locale.locale == 'en'
+                                    ? 'Preparing QR module from Google Play Services...'
+                                    : 'Menyiapkan modul QR Google Play Services...',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white, fontSize: 12),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 _result(),

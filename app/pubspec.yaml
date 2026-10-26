@@ -34,7 +34,6 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
   flutter_local_notifications: ^18.0.1
   path_provider: ^2.1.5
   shared_preferences: ^2.3.5
@@ -70,7 +69,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/icons/
+    - assets/icons/support_qr.png
     - assets/motto/
     - assets/data/
 
